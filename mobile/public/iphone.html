@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spontao dans un cadre d'iPhone (aperçu web)</title>
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; background: #2b2a28; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: 13px system-ui, sans-serif; color: #cfc9bd; }
+  #cadre { position: relative; width: 414px; height: 868px; flex: none; }
+  #tel { position: absolute; inset: 0; transform-origin: top left; background: #000; border-radius: 62px; padding: 12px; width: 390px; height: 844px; box-shadow: 0 0 0 3px #6d6a64; }
+  #ecran { width: 390px; height: 844px; border-radius: 50px; overflow: hidden; background: #f3eedf; display: flex; flex-direction: column; }
+  #haut { height: 47px; flex: none; position: relative; }
+  #haut::after { content: ''; position: absolute; top: 11px; left: 133px; width: 124px; height: 36px; background: #000; border-radius: 20px; }
+  iframe { border: 0; width: 390px; flex: 1; }
+</style>
+<div id="cadre"><div id="tel"><div id="ecran"><div id="haut"></div><iframe src="/" title="Spontao"></iframe></div></div></div>
+<div>Aperçu web dans un cadre : ce n'est pas le simulateur d'Apple.</div>
+<script>
+  const ajuster = () => {
+    const k = Math.min(1, (innerHeight - 50) / 868, (innerWidth - 16) / 414)
+    document.getElementById('tel').style.transform = `scale(${k})`
+    const c = document.getElementById('cadre')
+    c.style.width = 414 * k + 'px'
+    c.style.height = 868 * k + 'px'
+  }
+  addEventListener('resize', ajuster)
+  ajuster()
+</script>
+</html>

@@ -1,0 +1,80 @@
+---
+// Définitions SVG partagées, déclarées une seule fois pour toute la page. Les
+// liserés, timbres et tampons y font référence par url(#…) : un seul tracé en
+// mémoire, quel que soit le nombre d'endroits où le motif apparaît.
+//
+// Les couleurs sont ici écrites en clair et non en var(), parce qu'un motif
+// (pattern, mask) est rendu hors de l'arbre de cascade de l'élément qui le
+// référence : les variables CSS n'y sont pas résolues de façon fiable. Ce sont
+// les quatre couleurs de la charte, et elles ne bougent pas.
+---
+
+<svg class="defs" aria-hidden="true" focusable="false" width="0" height="0">
+  <defs>
+    <!-- Liseré « par avion ». Deux bandes verticales dans une tuile de 24 px,
+         et c'est la tuile entière qui est cisaillée à 45° : le motif se répète
+         alors sur un réseau oblique, sans raccord visible, quelle que soit la
+         largeur de l'écran. -->
+    <pattern
+      id="par-avion"
+      width="24"
+      height="8"
+      patternUnits="userSpaceOnUse"
+      patternTransform="skewX(-45)"
+    >
+      <rect x="0" y="0" width="6" height="8" fill="#c8202a"></rect>
+      <rect x="12" y="0" width="6" height="8" fill="#13235b"></rect>
+    </pattern>
+
+    <!-- Dentelure de timbre : le bord du papier grignoté par une rangée de
+         cercles. Exprimée dans le repère du timbre (44 × 54), donc utilisable
+         seulement par Timbre.astro. -->
+    <mask id="dentelure" maskUnits="userSpaceOnUse" x="0" y="0" width="44" height="54">
+      <rect width="44" height="54" fill="#fff"></rect>
+      <g fill="#000">
+        <circle cx="5" cy="0" r="1.7"></circle>
+        <circle cx="11.8" cy="0" r="1.7"></circle>
+        <circle cx="18.6" cy="0" r="1.7"></circle>
+        <circle cx="25.4" cy="0" r="1.7"></circle>
+        <circle cx="32.2" cy="0" r="1.7"></circle>
+        <circle cx="39" cy="0" r="1.7"></circle>
+        <circle cx="5" cy="54" r="1.7"></circle>
+        <circle cx="11.8" cy="54" r="1.7"></circle>
+        <circle cx="18.6" cy="54" r="1.7"></circle>
+        <circle cx="25.4" cy="54" r="1.7"></circle>
+        <circle cx="32.2" cy="54" r="1.7"></circle>
+        <circle cx="39" cy="54" r="1.7"></circle>
+        <circle cx="0" cy="5" r="1.7"></circle>
+        <circle cx="0" cy="11.3" r="1.7"></circle>
+        <circle cx="0" cy="17.6" r="1.7"></circle>
+        <circle cx="0" cy="23.9" r="1.7"></circle>
+        <circle cx="0" cy="30.2" r="1.7"></circle>
+        <circle cx="0" cy="36.5" r="1.7"></circle>
+        <circle cx="0" cy="42.8" r="1.7"></circle>
+        <circle cx="0" cy="49" r="1.7"></circle>
+        <circle cx="44" cy="5" r="1.7"></circle>
+        <circle cx="44" cy="11.3" r="1.7"></circle>
+        <circle cx="44" cy="17.6" r="1.7"></circle>
+        <circle cx="44" cy="23.9" r="1.7"></circle>
+        <circle cx="44" cy="30.2" r="1.7"></circle>
+        <circle cx="44" cy="36.5" r="1.7"></circle>
+        <circle cx="44" cy="42.8" r="1.7"></circle>
+        <circle cx="44" cy="49" r="1.7"></circle>
+      </g>
+    </mask>
+
+    <!-- Arc de texte du tampon d'oblitération, tracé de 9 h vers 3 h en passant
+         par le haut, pour que les lettres restent droites et se lisent de
+         gauche à droite. -->
+    <path id="arc-tampon" d="M 23 46 A 23 23 0 0 1 69 46" fill="none"></path>
+  </defs>
+</svg>
+
+<style>
+  .defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+</style>

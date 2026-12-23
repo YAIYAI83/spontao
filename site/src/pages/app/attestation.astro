@@ -1,0 +1,223 @@
+---
+// L'attestation d'envois, à remettre à son école ou à France Travail. Fabriquée
+// dans le navigateur à partir des candidatures parties, imprimée ou
+// enregistrée en PDF par le navigateur. Rien n'est ajouté ni certifié : elle
+// dit d'où viennent les données, et ne se présente pas comme un document
+// officiel. Le nom est saisi ici et n'est pas conservé.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+---
+
+<Application titre="Attestation d’envois — Spontao" description="La liste datée de tes candidatures envoyées." etat="Ton espace">
+  <main class="page-app attestation" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="page-app__entete hors-papier">
+      <h1>Attestation d’envois</h1>
+      <p>La liste datée de tes candidatures parties, pour ton école ou France Travail.</p>
+    </header>
+
+    <form class="carte-app reglages hors-papier" id="reglages">
+      <label><span>Ton prénom et ton nom</span><input id="nom" type="text" autocomplete="name" maxlength="120" /></label>
+      <label><span>Du</span><input id="du" type="date" /></label>
+      <label><span>Au</span><input id="au" type="date" /></label>
+      <button type="submit" class="bouton-app" id="imprimer" disabled>Imprimer ou enregistrer en PDF</button>
+    </form>
+    <p class="etat-app hors-papier" id="etat" role="status">
+      {supabaseConfigured ? 'Chargement…' : 'Prototype local : aucune candidature enregistrée.'}
+    </p>
+
+    <article class="feuille" id="feuille" aria-labelledby="feuille-titre" hidden>
+      <h2 id="feuille-titre">Récapitulatif de candidatures envoyées</h2>
+      <p id="phrase"></p>
+      <table>
+        <thead><tr><th scope="col">Date</th><th scope="col">Entreprise</th><th scope="col">SIREN</th><th scope="col">Ville</th></tr></thead>
+        <tbody id="lignes"></tbody>
+      </table>
+      <p class="feuille__note">
+        Établi le <span id="etabli"></span> à partir des envois enregistrés par Spontao, partis de la boîte
+        Gmail du candidat. Ce document n’a pas de valeur officielle et ne préjuge pas de la lecture des
+        messages par les entreprises.
+      </p>
+    </article>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+  import { lignesAttestation } from '../../lib/attestation.js'
+
+  const client = getSupabaseClient()
+  const champ = (id: string) => document.getElementById(id) as HTMLInputElement
+  const etat = document.getElementById('etat')!
+  const feuille = document.getElementById('feuille')!
+  const imprimer = document.getElementById('imprimer') as HTMLButtonElement
+  const long = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const date = (jour: string) => long.format(new Date(`${jour}T00:00:00Z`))
+  let candidatures: any[] = []
+
+  function rendre() {
+    const lignes = lignesAttestation(candidatures, { du: champ('du').value, au: champ('au').value })
+    const nom = champ('nom').value.trim()
+    feuille.hidden = lignes.length === 0
+    imprimer.disabled = lignes.length === 0 || nom.length < 2
+    if (!lignes.length) {
+      etat.textContent = candidatures.length ? 'Aucune candidature partie sur cette période.' : 'Aucune candidature partie pour l’instant.'
+      return
+    }
+    etat.textContent = nom.length < 2 ? 'Écris ton prénom et ton nom pour imprimer.' : ''
+    const s = lignes.length > 1 ? 's' : ''
+    document.getElementById('phrase')!.textContent =
+      `${nom || '…'} a envoyé ${lignes.length} candidature${s} spontanée${s} entre le ${date(lignes[0].jour)} et le ${date(lignes[lignes.length - 1].jour)}.`
+    document.getElementById('etabli')!.textContent = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date())
+    document.getElementById('lignes')!.replaceChildren(...lignes.map((ligne: any) => {
+      const rang = document.createElement('tr')
+      for (const texte of [ligne.jour.split('-').reverse().join('/'), ligne.entreprise, ligne.siren, ligne.ville]) {
+        const cellule = document.createElement('td')
+        cellule.textContent = texte
+        rang.append(cellule)
+      }
+      return rang
+    }))
+  }
+
+  for (const id of ['nom', 'du', 'au']) champ(id).addEventListener('input', rendre)
+  document.getElementById('reglages')?.addEventListener('submit', (evenement) => {
+    evenement.preventDefault()
+    if (!imprimer.disabled) window.print()
+  })
+
+  async function charger() {
+    if (!client) return
+    const { data: compte } = await client.auth.getUser()
+    if (!compte?.user) {
+      etat.innerHTML = 'Connecte-toi pour voir ton attestation. <a href="/connexion">Me connecter</a>'
+      return
+    }
+    // Par pages : l'API rend mille lignes au plus, et rien ne doit manquer.
+    for (let debut = 0; ; debut += 500) {
+      const { data, error } = await client
+        .from('applications')
+        .select('id,status,sent_at,search_companies(companies(name,siren,city))')
+        .eq('status', 'sent')
+        .order('id')
+        .range(debut, debut + 499)
+      if (error) throw error
+      candidatures.push(...(data || []))
+      if ((data || []).length < 500) break
+    }
+    rendre()
+  }
+
+  charger().catch(() => {
+    candidatures = []
+    etat.textContent = 'Tes envois n’ont pas pu être chargés. Recharge la page.'
+  })
+</script>
+
+<style>
+  .reglages {
+    display: grid;
+    gap: var(--e-4);
+  }
+
+  .reglages label {
+    display: grid;
+    gap: var(--e-2);
+    font-weight: 600;
+  }
+
+  .reglages input {
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding-inline: var(--e-3);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+  }
+
+  .reglages input:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  .reglages button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .feuille {
+    display: grid;
+    gap: var(--e-4);
+    padding: var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    background: var(--editorial-paper);
+  }
+
+  .feuille[hidden] {
+    display: none;
+  }
+
+  .feuille table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+
+  .feuille th,
+  .feuille :global(td) {
+    padding: var(--e-2) var(--e-2) var(--e-2) 0;
+    border-block-end: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .feuille :global(td:nth-child(1)),
+  .feuille :global(td:nth-child(3)) {
+    white-space: nowrap;
+  }
+
+  /* Sur téléphone, le SIREN ne tient pas ; il reste sur le papier. */
+  @media screen and (max-width: 40rem) {
+    .feuille :global(:is(th, td):nth-child(3)) {
+      display: none;
+    }
+  }
+
+  .feuille__note {
+    font-size: 0.875rem;
+    color: var(--editorial-ink-2);
+  }
+
+  @media (min-width: 48rem) {
+    .reglages {
+      grid-template-columns: 2fr 1fr 1fr;
+    }
+
+    .reglages button {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+</style>
+
+<style is:global>
+  @media print {
+    .application > :not(#contenu),
+    .hors-papier {
+      display: none !important;
+    }
+
+    .application,
+    .application .feuille {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+
+    .feuille tr {
+      break-inside: avoid;
+    }
+  }
+</style>

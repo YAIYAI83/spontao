@@ -1,0 +1,877 @@
+---
+// L'accueil de l'espace candidat : « où j'en suis, et quoi faire maintenant ».
+//
+// Rien n'y est inventé. Chaque chiffre est lu dans la base, avec les droits de
+// la personne (RLS). Cinq états, et aucun ne montre un chiffre qu'il ne sait
+// pas :
+//   — prototype sans base : l'état réel d'un dossier vide, zéro partout ;
+//   — chargement, erreur : des tirets, jamais un zéro qui passerait pour un
+//     fait (« 0 envoyée » à quelqu'un qui en a envoyé trente) ;
+//   — déconnecté : l'invitation à se connecter ;
+//   — connecté : les vraies valeurs.
+//
+// Le parcours compte sept étapes, chacune vérifiable dans les tables. La
+// « prochaine étape » est la première qui manque — avec ses impasses traitées :
+// recherche en cours, recherche sans résultat, lot impossible faute de crédits.
+//
+// Relu par trois relecteurs indépendants, chaque problème contre-vérifié :
+// les corrections sont commentées là où elles s'appliquent.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+
+const ETAPES = [
+  { id: 'dossier', libelle: 'Répondre au questionnaire' },
+  { id: 'recherche', libelle: 'Trouver les entreprises' },
+  { id: 'tri', libelle: 'Trier les entreprises' },
+  { id: 'contact', libelle: 'Trouver un contact' },
+  { id: 'message', libelle: 'Préparer un message' },
+  { id: 'gmail', libelle: 'Connecter Gmail' },
+  { id: 'lot', libelle: 'Valider un premier lot' },
+]
+// Avec une base, rien n'est affirmé avant d'avoir été lu.
+const inconnu = supabaseConfigured ? '—' : '0'
+---
+
+<Application
+  titre="Accueil — Spontao"
+  description="Où en est ta recherche, et quelle est la prochaine étape."
+  etat="Ton espace"
+>
+  <main class="accueil" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="accueil__entete">
+      <h1 id="salut">Bonjour.</h1>
+      <p>Voici où tu en es.</p>
+    </header>
+
+    <p class="accueil__note" id="note" role="status">
+      {supabaseConfigured
+        ? 'Chargement de ton espace…'
+        : 'Prototype local : rien n’est encore enregistré, ces compteurs restent donc à zéro.'}
+    </p>
+
+    <p class="alerte" id="alerte" hidden>
+      <span id="alerte-texte">Un envoi est resté incertain&#160;: dis-nous si tu le retrouves dans tes messages envoyés.</span>
+      <a id="alerte-lien" href="/app/accueil">Trancher</a>
+    </p>
+
+    <div class="tuiles" id="tuiles" aria-busy={supabaseConfigured ? 'true' : undefined}>
+      <article class="tuile" aria-labelledby="tuile-envoyees">
+        <h2 class="tuile__titre" id="tuile-envoyees">Candidatures envoyées</h2>
+        <p class="tuile__chiffre" id="envoyees">{inconnu}</p>
+        <p class="tuile__detail" id="en-file">{supabaseConfigured ? '' : 'Aucune en attente d’envoi.'}</p>
+        <a class="tuile__lien" id="lien-suivi" href="/app/accueil" hidden>
+          Voir le suivi
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10 H15.5 M10.5 5 L15.5 10 L10.5 15"></path></svg>
+        </a>
+      </article>
+
+      <article class="tuile" aria-labelledby="tuile-parcours">
+        <h2 class="tuile__titre" id="tuile-parcours">Ton parcours</h2>
+        <p class="tuile__chiffre">
+          <span id="etapes-faites">{inconnu}</span><span class="tuile__sur">&#8201;/&#8201;{ETAPES.length}</span>
+          <span class="visuellement-cache">étapes faites</span>
+        </p>
+        <div class="jauge" aria-hidden="true"><span id="jauge"></span></div>
+        <ol class="etapes" id="etapes">
+          {
+            ETAPES.map((etape, index) => (
+              <li data-etape={etape.id} class={index === 0 && !supabaseConfigured ? 'suivante' : undefined}>
+                <span class="etapes__marque" aria-hidden="true">
+                  <svg viewBox="0 0 18 18"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>
+                </span>
+                <span class="etapes__libelle">{etape.libelle}</span>
+                <span class="visuellement-cache etapes__etat">{supabaseConfigured ? '' : 'à faire'}</span>
+              </li>
+            ))
+          }
+        </ol>
+      </article>
+
+      <article class="tuile tuile--suite" id="tuile-suite-carte" aria-labelledby="tuile-suite" hidden={supabaseConfigured}>
+        <h2 class="tuile__titre" id="tuile-suite">Prochaine étape</h2>
+        <p class="tuile__action" id="suite-titre">Réponds au questionnaire</p>
+        <p class="tuile__detail" id="suite-detail">Sept questions, une à la fois, pour savoir quelles entreprises viser.</p>
+        <a class="tuile__bouton" id="suite-lien" href="/app">
+          <span id="suite-bouton">Commencer</span>
+          <!-- Le verbe seul ne dit rien dans une liste de liens : l'étape complète
+               est lue avec lui par les lecteurs d'écran. -->
+          <span class="visuellement-cache" id="suite-nom"> : Réponds au questionnaire</span>
+          <span class="tuile__fleche" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><path d="M4 10 H15.5 M10.5 5 L15.5 10 L10.5 15"></path></svg>
+          </span>
+        </a>
+      </article>
+    </div>
+
+    <section class="recentes" aria-labelledby="recentes-titre">
+      <h2 id="recentes-titre">Candidatures récentes</h2>
+      <ul class="recentes__liste" id="recentes" hidden></ul>
+      <p class="recentes__vide" id="vide" hidden={supabaseConfigured}>
+        Aucune candidature pour l’instant.
+        <a href="/app">Réponds au questionnaire</a> pour trouver tes premières entreprises.
+      </p>
+    </section>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+
+  const racine = document.querySelector<HTMLElement>('.accueil')
+  const note = document.querySelector<HTMLElement>('#note')
+  const tuiles = document.getElementById('tuiles')
+  const carteSuite = document.getElementById('tuile-suite-carte')
+  const vide = document.getElementById('vide')
+  const texte = (id: string, valeur: string) => {
+    const cible = document.getElementById(id)
+    if (cible) cible.textContent = valeur
+  }
+  const lien = (id: string, href: string) => {
+    const cible = document.getElementById(id) as HTMLAnchorElement | null
+    if (cible) cible.href = href
+  }
+  const versRecherche = (id: string) => `/app/recherche?id=${encodeURIComponent(id)}`
+
+  // Au-delà d'un quart d'heure, un envoi « en cours » n'est plus en cours : il
+  // est incertain, et c'est à la personne de trancher (voir recherche.astro).
+  const DELAI_INCERTAIN = 15 * 60 * 1000
+  const ORDRE = ['dossier', 'recherche', 'tri', 'contact', 'message', 'gmail', 'lot']
+
+  type Suite = { titre: string; detail: string; bouton?: string; lien?: string }
+
+  const un = <T,>(valeur: T | T[] | null | undefined): T | null =>
+    Array.isArray(valeur) ? valeur[0] || null : valeur || null
+
+  const incertain = (tache: any) =>
+    tache?.status === 'sending'
+    && Boolean(tache.locked_at)
+    && Date.parse(tache.locked_at) < Date.now() - DELAI_INCERTAIN
+
+  function afficherSuite(suite: Suite) {
+    texte('suite-titre', suite.titre)
+    texte('suite-detail', suite.detail)
+    const bouton = document.getElementById('suite-lien') as HTMLAnchorElement | null
+    if (bouton) {
+      bouton.hidden = !suite.bouton
+      if (suite.bouton) {
+        texte('suite-bouton', suite.bouton)
+        texte('suite-nom', ` : ${suite.titre}`)
+        bouton.href = suite.lien || '/app'
+      }
+    }
+    if (carteSuite) carteSuite.hidden = false
+  }
+
+  function marquerEtapes(faites: Record<string, boolean>) {
+    let compte = 0
+    let suivante = 'fini'
+    for (const id of ORDRE) {
+      const item = document.querySelector<HTMLElement>(`#etapes [data-etape="${id}"]`)
+      const fait = Boolean(faites[id])
+      if (fait) compte += 1
+      else if (suivante === 'fini') suivante = id
+      item?.classList.toggle('fait', fait)
+      item?.classList.remove('suivante')
+      const etat = item?.querySelector<HTMLElement>('.etapes__etat')
+      if (etat) etat.textContent = fait ? 'faite' : 'à faire'
+    }
+    document.querySelector(`#etapes [data-etape="${suivante}"]`)?.classList.add('suivante')
+    texte('etapes-faites', String(compte))
+    const jauge = document.getElementById('jauge')
+    if (jauge) jauge.style.transform = `scaleX(${compte / ORDRE.length})`
+    return suivante
+  }
+
+  // Erreur : des tirets et un message, jamais des zéros présentés comme des faits.
+  function etatErreur() {
+    if (note) {
+      note.hidden = false
+      note.textContent = 'Ton espace n’a pas pu être chargé. Recharge la page dans un instant.'
+    }
+    texte('envoyees', '—')
+    texte('en-file', '')
+    texte('etapes-faites', '—')
+    if (carteSuite) carteSuite.hidden = true
+    if (vide) vide.hidden = true
+    tuiles?.removeAttribute('aria-busy')
+  }
+
+  function etatDeconnecte() {
+    if (note) note.hidden = true
+    tuiles?.removeAttribute('aria-busy')
+    afficherSuite({
+      titre: 'Connecte-toi',
+      detail: 'Pour retrouver ton dossier, ou en commencer un.',
+      bouton: 'Me connecter',
+      lien: '/connexion',
+    })
+  }
+
+  function ligneCandidature(candidature: any) {
+    const liaison = un<any>(candidature.search_companies)
+    const societe = un<any>(liaison?.companies)
+    const tache = un<any>(candidature.delivery_jobs)
+
+    // L'état d'envoi vit sur la tâche, pas sur la candidature : celle-ci reste
+    // « queued » pendant tout l'envoi.
+    let statut = candidature.status
+    let libelle = ({
+      draft: 'Brouillon',
+      approved: 'En file d’envoi',
+      queued: 'En file d’envoi',
+      sent: 'Envoyée',
+      failed: 'Échouée',
+      cancelled: 'Annulée',
+    } as Record<string, string>)[candidature.status] || candidature.status
+    if (tache?.status === 'sending') {
+      statut = incertain(tache) ? 'incertaine' : 'sending'
+      libelle = incertain(tache) ? 'À trancher' : 'Envoi en cours'
+    }
+
+    const li = document.createElement('li')
+    li.className = 'recente'
+    const a = document.createElement('a')
+    a.className = 'recente__lien'
+    a.href = liaison?.search_id ? versRecherche(liaison.search_id) : '/app/accueil'
+
+    const nom = document.createElement('span')
+    nom.className = 'recente__nom'
+    nom.textContent = societe?.name || 'Entreprise'
+
+    const etiquette = document.createElement('span')
+    etiquette.className = `recente__statut recente__statut--${statut}`
+    etiquette.textContent = libelle
+
+    const date = document.createElement('span')
+    date.className = 'recente__date'
+    const quand = candidature.sent_at || candidature.updated_at
+    const jour = quand ? new Date(quand) : null
+    if (jour && !Number.isNaN(jour.getTime())) {
+      date.textContent = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(jour)
+    }
+
+    a.append(nom, etiquette, date)
+    li.append(a)
+    return li
+  }
+
+  async function charger() {
+    const client = getSupabaseClient()
+    if (!client || !note) return
+
+    // Une panne réseau n'est pas une déconnexion : seule l'absence de session
+    // mène à l'invitation à se connecter.
+    const { data: userData, error: erreurCompte } = await client.auth.getUser()
+    if (erreurCompte && erreurCompte.name !== 'AuthSessionMissingError') return etatErreur()
+    if (!userData?.user) return etatDeconnecte()
+
+    const maintenant = Date.now()
+    const [
+      profils, recherches, envoyees, file, enCours, gmail, credits, recentes, dernierEnvoi,
+    ] = await Promise.all([
+      client.from('candidate_profiles').select('id,first_name').order('created_at', { ascending: false }).limit(1),
+      client.from('searches').select('id,status').order('created_at', { ascending: false }).limit(1),
+      client.from('applications').select('id', { count: 'exact', head: true }).eq('status', 'sent'),
+      // La file se lit sur les tâches : une candidature reste « queued » même
+      // pendant un envoi, et même quand cet envoi est resté bloqué.
+      client.from('delivery_jobs').select('id', { count: 'exact', head: true }).eq('status', 'queued'),
+      // Tous les envois en cours, pour séparer ceux qui avancent de ceux qui
+      // sont incertains. Requête à part : l'alerte ne doit dépendre d'aucune
+      // liste tronquée.
+      client.from('delivery_jobs').select('id,locked_at,applications(search_companies(search_id))').eq('status', 'sending'),
+      client.from('gmail_connections').select('revoked_at').eq('user_id', userData.user.id).maybeSingle(),
+      client.from('pack_entitlements').select('formule,credits_total,credits_used,starts_at,expires_at'),
+      client
+        .from('applications')
+        .select('id,status,sent_at,updated_at,search_companies(search_id,companies(name)),delivery_jobs(status,locked_at)')
+        .order('updated_at', { ascending: false })
+        .limit(5),
+      // Le suivi doit mener là où sont les envois, pas vers la dernière
+      // recherche, qui peut être un questionnaire refait et encore vide.
+      client
+        .from('applications')
+        .select('search_companies(search_id)')
+        .in('status', ['sent', 'queued'])
+        .order('updated_at', { ascending: false })
+        .limit(1),
+    ])
+    const toutes = [profils, recherches, envoyees, file, enCours, gmail, credits, recentes, dernierEnvoi]
+    if (toutes.some((r) => r.error)) return etatErreur()
+
+    const profil = profils.data?.[0] || null
+    const recherche = recherches.data?.[0] || null
+
+    // Tri, contacts et messages : lus sur la dernière recherche, celle que la
+    // personne est en train de mener. Une erreur ici compte comme les autres.
+    let trouvees = 0
+    let gardees = 0
+    let verifies = 0
+    let messages = 0
+    if (recherche) {
+      const { data: lignes, error } = await client
+        .from('search_companies')
+        .select('decision,contacts(verification_status),applications(id)')
+        .eq('search_id', recherche.id)
+      if (error || !lignes) return etatErreur()
+      trouvees = lignes.length
+      for (const ligne of lignes as any[]) {
+        if (ligne.decision === 'kept') gardees += 1
+        // Adresse vérifiée ou publiée par l'entreprise : de quoi préparer un message.
+        if (['verified', 'published'].includes(un<any>(ligne.contacts)?.verification_status)) verifies += 1
+        if (un<any>(ligne.applications)) messages += 1
+      }
+    }
+
+    if (profil?.first_name) texte('salut', `Bonjour, ${profil.first_name}.`)
+
+    // — Envois : envoyées, en file, en cours, incertains. —
+    const taches = (enCours.data || []) as any[]
+    const incertaines = taches.filter(incertain)
+    const nbEnvoyees = envoyees.count || 0
+    const nbFile = (file.count || 0) + (taches.length - incertaines.length)
+    texte('envoyees', String(nbEnvoyees))
+    const details = []
+    if (nbFile) details.push(`${nbFile} en file d’envoi`)
+    if (incertaines.length) details.push(`${incertaines.length} à trancher`)
+    texte('en-file', details.length ? `${details.join(' · ')}.` : 'Aucune en attente d’envoi.')
+
+    const alerte = document.getElementById('alerte')
+    if (alerte && incertaines.length) {
+      const cible = un<any>(un<any>(incertaines[0].applications)?.search_companies)?.search_id
+      lien('alerte-lien', cible ? versRecherche(cible) : '/app/accueil')
+      alerte.hidden = false
+    }
+
+    const cibleSuivi = un<any>(dernierEnvoi.data?.[0]?.search_companies)?.search_id || recherche?.id
+    const lienSuivi = document.getElementById('lien-suivi') as HTMLAnchorElement | null
+    if (lienSuivi && cibleSuivi) {
+      lienSuivi.href = '/app/candidatures'
+      lienSuivi.hidden = false
+    }
+
+    // — Parcours. Le lot n'est validé que par un envoi réel (en file, en cours
+    //   ou parti) : un lot aussitôt interrompu ne compte pas. —
+    const suivante = marquerEtapes({
+      dossier: Boolean(profil),
+      recherche: recherche?.status === 'ready' && trouvees > 0,
+      tri: gardees > 0,
+      contact: verifies > 0,
+      message: messages > 0,
+      gmail: Boolean(gmail.data && !gmail.data.revoked_at),
+      lot: nbEnvoyees + nbFile + incertaines.length > 0,
+    })
+
+    const ici = recherche ? versRecherche(recherche.id) : '/app'
+    const droits = (credits.data || []) as any[]
+    const creditsRestants = droits.some((e) =>
+      Date.parse(e.starts_at) <= maintenant
+      && Date.parse(e.expires_at) > maintenant
+      && e.credits_total - e.credits_used > 0)
+    // Sans adresse restante, dire pourquoi d'après les droits réels : l'offre
+    // gratuite (033) existe, « l'essai n'est pas ouvert » serait faux pour
+    // quelqu'un qui vient de s'en servir.
+    const gratuite = droits.find((e) => e.formule === 'gratuit')
+    const payee = droits.some((e) => e.formule && e.formule !== 'gratuit')
+    const sansAdresse = payee
+      ? 'Les adresses de ta formule sont utilisées ou expirées. Tes entreprises restent gardées.'
+      : gratuite
+        ? `Tes ${gratuite.credits_total} adresses gratuites sont utilisées. Les offres payantes ne sont pas encore ouvertes ; tes entreprises restent gardées.`
+        : 'Aucune adresse n’est disponible sur ton compte pour le moment. Tes entreprises restent gardées.'
+
+    const suites: Record<string, Suite> = {
+      dossier: {
+        titre: 'Réponds au questionnaire',
+        detail: 'Sept questions, une à la fois, pour savoir quelles entreprises viser.',
+        bouton: 'Commencer',
+        lien: '/app',
+      },
+      recherche: recherche?.status === 'running'
+        ? { titre: 'Recherche en cours', detail: 'On lit le registre des entreprises. Reviens dans un instant.', bouton: 'Voir', lien: ici }
+        : recherche?.status === 'ready'
+          // Recherche aboutie sans résultat : la relancer est impossible, et
+          // « Lance ta recherche » menait à une impasse.
+          ? { titre: 'Aucune entreprise trouvée', detail: 'Refais le questionnaire en élargissant ta zone ou tes secteurs.', bouton: 'Recommencer', lien: '/app' }
+          : { titre: 'Lance ta recherche', detail: 'On cherche les entreprises de tes secteurs, dans ta zone, qui emploient.', bouton: 'Lancer', lien: ici },
+      tri: { titre: 'Trie tes entreprises', detail: 'Garde celles qui te parlent, écarte les autres.', bouton: 'Trier', lien: ici },
+      // On paie l'adresse trouvée : sans adresse restante, la recherche serait
+      // refusée, le dire plutôt qu'y envoyer.
+      contact: creditsRestants
+        ? { titre: 'Trouve un contact', detail: 'On cherche l’adresse publiée par l’entreprise, du dirigeant au recrutement. Tu ne paies que les adresses trouvées.', bouton: 'Trouver', lien: ici }
+        : { titre: 'Plus d’adresse disponible', detail: sansAdresse },
+      message: { titre: 'Prépare un message', detail: 'On rédige ta lettre à partir de ton profil. Tu la relis avant tout envoi.', bouton: 'Préparer', lien: ici },
+      gmail: { titre: 'Connecte ton Gmail', detail: 'Tes candidatures partiront de ton adresse. On ne lit jamais ta boîte.', bouton: 'Connecter', lien: '/app/reglages' },
+      // L'envoi est inclus dans l'adresse payée : aucune condition de crédit.
+      lot: { titre: 'Valide ton premier lot', detail: 'Relis tes lettres, puis choisis celles qui partent.', bouton: 'Relire', lien: ici },
+      fini: { titre: 'Tes candidatures partent', detail: 'Suis leur envoi et prépare les suivantes.', bouton: 'Voir le suivi', lien: '/app/candidatures' },
+    }
+    afficherSuite(suites[suivante])
+
+    // — Candidatures récentes. —
+    const liste = document.getElementById('recentes')
+    const lignes = (recentes.data || []).map(ligneCandidature)
+    if (liste && lignes.length) {
+      liste.replaceChildren(...lignes)
+      liste.hidden = false
+    } else if (vide) {
+      vide.hidden = false
+    }
+
+    note.textContent = ''
+    note.hidden = true
+    tuiles?.removeAttribute('aria-busy')
+  }
+
+  if (racine?.dataset.configure === 'true') {
+    charger().catch(() => etatErreur())
+  }
+</script>
+
+<style>
+  .accueil {
+    display: grid;
+    gap: var(--e-6);
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: var(--e-7) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+  }
+
+  .visuellement-cache {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .accueil__entete {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .accueil__entete h1 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 8vw, 4.25rem);
+    font-weight: 650;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  .accueil__entete p {
+    font-size: max(1.0625rem, var(--fs-chapeau));
+    color: var(--editorial-ink-2);
+  }
+
+  .accueil__note {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  .accueil__note:empty,
+  .accueil__note[hidden] {
+    display: none;
+  }
+
+  /* — Un envoi à trancher : surligné au marqueur, impossible à manquer. — */
+  .alerte {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding: var(--e-4) var(--e-5);
+    border-radius: 1rem;
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .alerte[hidden] {
+    display: none;
+  }
+
+  .alerte a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: var(--e-5);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-ink);
+    color: var(--editorial-paper);
+    text-decoration: none;
+  }
+
+  /* — Les trois tuiles. — */
+  .tuiles {
+    display: grid;
+    gap: var(--e-4);
+  }
+
+  .tuile {
+    display: grid;
+    align-content: start;
+    gap: var(--e-3);
+    padding: var(--e-5) var(--e-6);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.25rem;
+    background: var(--editorial-paper);
+  }
+
+  .tuile[hidden] {
+    display: none;
+  }
+
+  .tuile__titre {
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .tuile__chiffre {
+    font-family: var(--f-editorial);
+    font-size: 3.5rem;
+    font-weight: 650;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tuile__sur {
+    color: var(--editorial-ink-2);
+    font-size: 0.55em;
+  }
+
+  .tuile__detail {
+    font-size: 1rem;
+    line-height: 1.45;
+    color: var(--editorial-ink-2);
+  }
+
+  .tuile__detail:empty {
+    display: none;
+  }
+
+  .tuile__lien {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-block-size: 44px;
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .tuile__lien[hidden],
+  .tuile__bouton[hidden] {
+    display: none;
+  }
+
+  .tuile__lien svg,
+  .tuile__fleche svg {
+    inline-size: 1.1em;
+    block-size: 1.1em;
+    overflow: visible;
+    transition: translate var(--t-reaction) var(--courbe);
+  }
+
+  .tuile__lien path,
+  .tuile__fleche path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* La jauge du parcours. */
+  .jauge {
+    block-size: 8px;
+    overflow: hidden;
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .jauge span {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--editorial-accent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--t-entree) var(--courbe);
+  }
+
+  .etapes {
+    display: grid;
+    gap: var(--e-2);
+    padding-block-start: var(--e-2);
+  }
+
+  .etapes li {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Étape à faire : un rond vide. Faite : une coche au stylo, et l'état est
+     aussi dit en toutes lettres aux lecteurs d'écran. */
+  .etapes__marque {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    border: 2px solid color-mix(in srgb, var(--editorial-ink) 30%, transparent);
+    border-radius: 50%;
+  }
+
+  .etapes__marque svg {
+    inline-size: 0.8rem;
+    block-size: 0.8rem;
+    visibility: hidden;
+  }
+
+  .etapes__marque path {
+    fill: none;
+    stroke: var(--editorial-paper);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .etapes li.fait .etapes__marque {
+    border-color: var(--editorial-accent);
+    background: var(--editorial-accent);
+  }
+
+  .etapes li.fait .etapes__marque svg {
+    visibility: visible;
+  }
+
+  .etapes li.fait {
+    color: var(--editorial-ink);
+  }
+
+  .etapes li.suivante {
+    color: var(--editorial-ink);
+    font-weight: 600;
+  }
+
+  .etapes li.suivante .etapes__marque {
+    border-color: var(--editorial-accent);
+  }
+
+  /* — La tuile d'action : pleine, bleue, avec son bouton rond. — */
+  .tuile--suite {
+    border-color: transparent;
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    box-shadow: 0 18px 32px -20px color-mix(in srgb, var(--editorial-accent) 85%, transparent);
+  }
+
+  .tuile--suite .tuile__titre,
+  .tuile--suite .tuile__detail {
+    color: color-mix(in srgb, var(--editorial-paper) 88%, var(--editorial-accent));
+  }
+
+  .tuile__action {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.75rem, 4vw, 2.125rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .tuile__bouton {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-3);
+    min-block-size: 3rem;
+    margin-block-start: var(--e-2);
+    padding: var(--e-1) var(--e-1) var(--e-1) var(--e-5);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-decoration: none;
+    transition: translate var(--t-reaction) var(--courbe);
+  }
+
+  .tuile__fleche {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: 50%;
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .tuile__lien:hover svg,
+    .tuile__bouton:hover .tuile__fleche svg {
+      translate: 3px 0;
+    }
+
+    .tuile__bouton:hover {
+      translate: 0 -1px;
+    }
+  }
+
+  .tuile__lien:focus-visible,
+  .tuile__bouton:focus-visible,
+  .alerte a:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  .tuile--suite .tuile__bouton:focus-visible {
+    outline-color: var(--editorial-paper);
+  }
+
+  /* — Candidatures récentes. Les lignes sont créées par le script : leurs
+     classes passent par :global(), sans quoi la portée d'Astro ne les
+     atteindrait pas. — */
+  .recentes {
+    display: grid;
+    gap: var(--e-4);
+  }
+
+  .recentes h2 {
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .recentes__liste {
+    overflow: hidden;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.25rem;
+    background: var(--editorial-paper);
+  }
+
+  .recentes__liste[hidden] {
+    display: none;
+  }
+
+  .recentes__liste :global(.recente + .recente) {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .recentes__liste :global(.recente__lien) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'nom statut' 'date statut';
+    align-items: center;
+    gap: 2px var(--e-3);
+    min-block-size: 4rem;
+    padding: var(--e-3) var(--e-5);
+    color: var(--editorial-ink);
+    text-decoration: none;
+  }
+
+  .recentes__liste :global(.recente__nom) {
+    grid-area: nom;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recentes__liste :global(.recente__date) {
+    grid-area: date;
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  .recentes__liste :global(.recente__date:empty) {
+    display: none;
+  }
+
+  .recentes__liste :global(.recente__statut) {
+    grid-area: statut;
+    padding: var(--e-1) var(--e-3);
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 8%, var(--editorial-paper));
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .recentes__liste :global(.recente__statut--sent) {
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+  }
+
+  .recentes__liste :global(.recente__statut--queued),
+  .recentes__liste :global(.recente__statut--approved),
+  .recentes__liste :global(.recente__statut--sending) {
+    background: color-mix(in srgb, var(--editorial-accent) 12%, var(--editorial-paper));
+    color: var(--editorial-accent);
+  }
+
+  .recentes__liste :global(.recente__statut--incertaine) {
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .recentes__liste :global(.recente__lien:hover) {
+      background: color-mix(in srgb, var(--editorial-accent) 5%, var(--editorial-paper));
+    }
+  }
+
+  .recentes__liste :global(.recente__lien:focus-visible) {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: -3px;
+  }
+
+  .recentes__vide {
+    padding: var(--e-7) var(--e-5);
+    border: 2px dashed color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+    border-radius: 1.25rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--editorial-ink-2);
+  }
+
+  .recentes__vide[hidden] {
+    display: none;
+  }
+
+  .recentes__vide a {
+    color: var(--editorial-accent);
+    font-weight: 600;
+  }
+
+  @media (min-width: 56rem) {
+    .tuiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: stretch;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .jauge span,
+    .tuile__bouton,
+    .tuile__lien svg,
+    .tuile__fleche svg {
+      transition: none;
+    }
+  }
+</style>

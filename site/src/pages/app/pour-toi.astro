@@ -1,0 +1,65 @@
+---
+// « Pour toi » : le fil des entreprises de ta recherche en cours. Le fil vit
+// dans la page de recherche ; cet onglet y mène, ou au questionnaire s'il n'y a
+// pas encore de recherche.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+---
+
+<Application titre="Pour toi — Spontao" description="Les entreprises choisies pour toi." etat="Ton espace">
+  <main class="page-app" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="page-app__entete">
+      <h1>Pour toi</h1>
+      <p id="etat" role="status">
+        {supabaseConfigured ? 'Ouverture de ta recherche…' : 'Prototype local : aucune recherche enregistrée.'}
+      </p>
+    </header>
+    <div class="actions-app" id="actions" hidden>
+      <a class="bouton-app bouton-app--large" id="action" href="/app">Répondre au questionnaire</a>
+    </div>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+
+  const etat = document.getElementById('etat')
+  const actions = document.getElementById('actions')
+  const action = document.getElementById('action') as HTMLAnchorElement | null
+
+  function proposer(texte: string, libelle: string, href: string) {
+    if (etat) etat.textContent = texte
+    if (action) {
+      action.textContent = libelle
+      action.href = href
+    }
+    if (actions) actions.hidden = false
+  }
+
+  async function ouvrir() {
+    const client = getSupabaseClient()
+    if (!client) return
+    const { data: compte, error: erreurCompte } = await client.auth.getUser()
+    if (erreurCompte && erreurCompte.name !== 'AuthSessionMissingError') {
+      return proposer('Ton espace n’a pas pu être chargé. Réessaie dans un instant.', 'Réessayer', '/app/pour-toi')
+    }
+    if (!compte?.user) return proposer('Connecte-toi pour voir tes entreprises.', 'Me connecter', '/connexion')
+
+    const { data, error } = await client
+      .from('searches')
+      .select('id')
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) return proposer('Ta recherche n’a pas pu être chargée. Réessaie dans un instant.', 'Réessayer', '/app/pour-toi')
+    const recherche = data?.[0]
+    if (!recherche) {
+      return proposer('Pas encore de recherche. Sept questions suffisent pour trouver tes entreprises.', 'Répondre au questionnaire', '/app')
+    }
+    // replace : le bouton retour ne doit pas ramener sur cette étape de passage.
+    window.location.replace(`/app/recherche?id=${encodeURIComponent(recherche.id)}`)
+  }
+
+  if (document.querySelector<HTMLElement>('.page-app')?.dataset.configure === 'true') {
+    ouvrir().catch(() => proposer('Ton espace n’a pas pu être chargé. Réessaie dans un instant.', 'Réessayer', '/app/pour-toi'))
+  }
+</script>

@@ -1,0 +1,50 @@
+---
+// Une enveloppe seule, dans sa propre racine SVG. Pour les compositions qui en
+// posent plusieurs dans un même repère, on emploie directement `EnveloppeTrace`
+// à l'intérieur d'un `<svg>` unique : c'est le seul moyen que l'aplomb entre
+// enveloppes soit vrai à toutes les largeurs.
+import EnveloppeTrace from './EnveloppeTrace.astro'
+
+interface Props {
+  face?: 'face' | 'dos'
+  timbre?: boolean
+  cachet?: boolean
+  /** Un nombre de pixels, ou n'importe quelle longueur CSS (« 100% »). */
+  largeur?: number | string
+  rotation?: number
+  class?: string
+  etiquette?: string
+}
+const {
+  face = 'face',
+  timbre = true,
+  cachet = false,
+  largeur = 240,
+  rotation = 0,
+  class: classe = '',
+  etiquette,
+} = Astro.props
+
+const enPixels = typeof largeur === 'number'
+---
+
+<svg
+  class:list={['env-seule', classe]}
+  style={`--larg:${enPixels ? `${largeur}px` : largeur}; --rot:${rotation}deg`}
+  viewBox="0 0 168 112"
+  width={enPixels ? largeur : undefined}
+  height={enPixels ? ((largeur as number) * 112) / 168 : undefined}
+  aria-hidden="true"
+  focusable="false"
+>
+  <EnveloppeTrace face={face} timbre={timbre} cachet={cachet} etiquette={etiquette} />
+</svg>
+
+<style>
+  .env-seule {
+    display: block;
+    width: var(--larg);
+    height: auto;
+    rotate: var(--rot);
+  }
+</style>

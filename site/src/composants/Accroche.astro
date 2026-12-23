@@ -1,0 +1,296 @@
+---
+// L'accroche. Structure reprise de ce qui fonctionne chez les concurrents : un
+// titre centré, le bouton immédiatement dessous, le prix et deux rassurances
+// collés au bouton. Le style, lui, reste celui du dossier relu : papier, encre,
+// et le surligneur jaune qui passe sur « offres publiées » à l'arrivée — le
+// geste signature du site, repris ensuite sur chaque idée clé.
+import Essai from './Essai.astro'
+
+// Le mot qui tourne dans le titre. L'alternance d'abord : c'est la cible du
+// lancement ; les autres disent que le service ne s'y limite pas. Seulement ce
+// que le questionnaire propose (stage, alternance, premier emploi en CDD ou
+// CDI) : pas de « job d'été », qu'aucun écran ne permet de chercher.
+const MOTS = ['alternance', 'stage', 'CDD', 'CDI']
+---
+
+<section class="une" aria-labelledby="titre">
+  <p class="une__pour">Alternance · Stage · CDD · CDI</p>
+
+  <h1 class="une__titre" id="titre">
+    <span class="une__lu">Ton alternance, ton stage, ton CDD ou ton CDI ne se limite pas aux offres publiées.</span>
+    <span aria-hidden="true">
+      Ton <span class="une__tourne" data-tourne>{MOTS.map((mot, i) => (
+        <span class:list={['une__mot', { 'est-actif': i === 0 }]}>{mot}</span>
+      ))}</span> ne se limite<br class="une__coupure" /> pas aux <span class="surligneur surligneur--arrivee">offres publiées.</span>
+    </span>
+  </h1>
+
+  <p class="une__sous-titre">
+    Trouve des entreprises à contacter, prépare tes candidatures et garde la
+    main sur chaque envoi, que tu cherches une alternance, un stage, un CDD ou
+    un CDI.
+  </p>
+
+  <div class="une__action">
+    <Essai class="une__bouton" />
+    <p class="une__prix">Essai gratuit. Les offres payantes ne sont pas encore ouvertes.</p>
+  </div>
+
+  <ul class="une__rassurances" aria-label="Ce qui ne change pas">
+    <li><svg class="une__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Envoyé depuis ton Gmail</li>
+    <li><svg class="une__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Tu valides, ou l’automatique</li>
+  </ul>
+</section>
+
+<style>
+  .une {
+    display: grid;
+    justify-items: center;
+    gap: var(--e-5);
+    padding: var(--e-7) var(--marge) var(--e-8);
+    background: var(--editorial-bg);
+    color: var(--editorial-ink);
+    font-family: var(--f-editorial);
+    text-align: center;
+  }
+
+  .une__pour {
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--editorial-accent);
+  }
+
+  .une__titre {
+    max-inline-size: 16ch;
+    font-family: var(--f-editorial);
+    font-size: clamp(2.75rem, 11.5vw, 7rem);
+    font-weight: 650;
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  /* La phrase entière, pour les lecteurs d'écran : l'animation, elle, est
+     masquée à l'assistance et ne répète pas cinq fois le titre. */
+  .une__lu {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Le mot qui tourne : les mots sont empilés dans une même case, sous un
+     masque. Seul le mot actif est visible ; la case prend sa largeur. Sans
+     JavaScript, ou mouvement réduit, « alternance » reste seul, immobile. */
+  .une__tourne {
+    display: inline-grid;
+    vertical-align: bottom;
+    color: var(--editorial-accent);
+    /* Le masque coupe net ; ces marges gardent accents et jambages. */
+    padding-block: 0.14em 0.2em;
+    margin-block: -0.14em -0.2em;
+    overflow: clip;
+  }
+
+  .une__mot {
+    grid-area: 1 / 1;
+    justify-self: start;
+    white-space: nowrap;
+  }
+
+  .une__mot:not(.est-actif) {
+    display: none;
+  }
+
+  .une__tourne.est-anime .une__mot {
+    display: block;
+    translate: 0 110%;
+    opacity: 0;
+  }
+
+  .une__tourne.est-anime .une__mot.est-actif {
+    translate: 0 0;
+    opacity: 1;
+  }
+
+  .une__tourne.est-anime .une__mot.est-sortant {
+    translate: 0 -110%;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .une__tourne.est-anime {
+      transition-property: inline-size;
+      transition-duration: var(--t-etat);
+      transition-timing-function: var(--courbe);
+    }
+
+    .une__tourne.est-anime .une__mot {
+      transition-property: translate, opacity;
+      transition-duration: var(--t-entree);
+      transition-timing-function: var(--courbe);
+    }
+  }
+
+  .une__sous-titre {
+    max-inline-size: 34rem;
+    font-size: max(1.0625rem, var(--fs-chapeau));
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  .une__action {
+    display: grid;
+    justify-items: center;
+    gap: var(--e-3);
+    inline-size: min(100%, 24rem);
+  }
+
+  .une__action :global(.une__bouton) {
+    inline-size: 100%;
+  }
+
+  .une__prix {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Deux rassurances, les deux peurs d'un premier envoi : que ça parte d'une
+     adresse inconnue, et que ça parte sans qu'on ait relu. */
+  .une__rassurances {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--e-2) var(--e-5);
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    letter-spacing: 0.01em;
+  }
+
+  .une__rassurances li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--e-2);
+  }
+
+  /* Coche tracée au stylo : le caractère ✓ n'est pas dans les polices
+     découpées et tombait dans une police de secours. */
+  .une__coche {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    translate: 0 0.14em;
+  }
+
+  .une__coche path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .une__pour sup {
+    font-size: 0.7em;
+    vertical-align: 0.45em;
+    line-height: 0;
+  }
+
+  @media (min-width: 48rem) {
+    .une {
+      gap: var(--e-6);
+      padding-block: var(--e-9) var(--e-8);
+    }
+
+    .une__titre {
+      max-inline-size: 18ch;
+    }
+  }
+</style>
+
+<script>
+  // Fait tourner le mot du titre toutes les 2,6 s. Arrêté quand l'onglet est
+  // caché ou le titre hors de l'écran, et jamais lancé en mouvement réduit.
+  const case_ = document.querySelector<HTMLElement>('[data-tourne]')
+  const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (case_ && !reduit) {
+    const mots = [...case_.querySelectorAll<HTMLElement>('.une__mot')]
+    let actif = 0
+    let visible = true
+    const ajuster = () => { case_.style.inlineSize = `${mots[actif].offsetWidth}px` }
+
+    document.fonts.ready.then(() => {
+      case_.classList.add('est-anime')
+      ajuster()
+      window.addEventListener('resize', ajuster, { passive: true })
+      new IntersectionObserver(([entree]) => { visible = entree.isIntersecting }).observe(case_)
+
+      window.setInterval(() => {
+        if (document.hidden || !visible) return
+        const sortant = mots[actif]
+        actif = (actif + 1) % mots.length
+        const entrant = mots[actif]
+        sortant.classList.replace('est-actif', 'est-sortant')
+        entrant.classList.remove('est-sortant')
+        entrant.classList.add('est-actif')
+        ajuster()
+        // Une fois sorti par le haut, le mot redescend, invisible, attendre son tour.
+        window.setTimeout(() => sortant.classList.remove('est-sortant'), 700)
+      }, 2600)
+    })
+  }
+</script>
+
+<style is:global>
+  /* — Le surligneur. Geste signature du site : une bande de marqueur qui passe
+     de gauche à droite sur une idée clé, comme la main de quelqu'un qui relit
+     ton dossier. Le texte est lisible avant, pendant et après : seul le trait
+     bouge. La bande est un aplat, pas un dégradé : les deux arrêts ont la même
+     couleur. — */
+  .surligneur {
+    background-image: linear-gradient(var(--editorial-mark), var(--editorial-mark));
+    background-repeat: no-repeat;
+    background-position: 0 88%;
+    background-size: 100% 0.32em;
+    box-decoration-break: clone;
+    padding-inline: 0.04em;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* À l'arrivée sur la page, une seule fois : c'est le premier écran, il n'y
+       a pas de défilement à suivre. Longhands uniquement, jamais le raccourci
+       « animation » : le minificateur le fusionne mal (voir mémoire projet). */
+    .surligneur--arrivee {
+      animation-name: surligner;
+      animation-duration: var(--t-entree);
+      animation-delay: 350ms;
+      animation-timing-function: var(--courbe);
+      animation-fill-mode: backwards;
+    }
+
+    /* Ailleurs : lié au défilement, réversible, exécuté par le compositeur. */
+    @supports (animation-timeline: view()) {
+      .surligneur--lecture {
+        animation-name: surligner;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 40% cover 45%;
+      }
+    }
+  }
+
+  @keyframes surligner {
+    from {
+      background-size: 0% 0.32em;
+    }
+    to {
+      background-size: 100% 0.32em;
+    }
+  }
+</style>

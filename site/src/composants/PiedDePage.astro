@@ -1,0 +1,202 @@
+---
+import Essai from './Essai.astro'
+import { liens } from '../donnees/liens.js'
+---
+
+<footer class="pied" aria-labelledby="pied-titre">
+  <!-- Le bouton final. La page se termine sur la promesse de l'accroche, pas
+       sur une mention légale : c'est la dernière phrase qu'on emporte. -->
+  <div class="pied__appel">
+    <h2 id="pied-titre">
+      Tu arrêtes quand tu as
+      <span class="pied__trouve">trouvé.<svg viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9 C 28 4, 62 3, 90 6 S 112 9, 117 5"></path></svg></span>
+    </h2>
+    <Essai class="pied__essai" />
+    <p class="pied__prix">Aperçu gratuit des entreprises. Le paiement n’est pas encore ouvert.</p>
+  </div>
+
+  <nav class="pied__liens" aria-label="Liens légaux">
+    <p>Spontao · France · 2026</p>
+    <ul>
+      <li><a href={liens.mentionsLegales}>Mentions légales</a></li>
+      <li><a href={liens.cgv}>CGV</a></li>
+      <li><a href={liens.confidentialite}>Confidentialité</a></li>
+      <li><a href={liens.cookies}>Cookies</a></li>
+      <li><a href={liens.contact}>Contact</a></li>
+    </ul>
+    <button type="button" class="pied__traceurs" id="revoir-traceurs">
+      Revoir mon choix de traceurs
+    </button>
+  </nav>
+</footer>
+
+<script>
+  const bouton = document.getElementById('revoir-traceurs')
+  const recepisse = document.getElementById('recepisse')
+
+  if (bouton && recepisse) {
+    bouton.addEventListener('click', () => {
+      try {
+        localStorage.removeItem('spontaneo:traceurs:v1')
+      } catch {
+        // Le panneau reste accessible même si le stockage est bloqué.
+      }
+      recepisse.hidden = false
+      recepisse.scrollIntoView({ block: 'end' })
+      const premier = recepisse.querySelector('button')
+      if (premier) premier.focus()
+    })
+  } else if (bouton) {
+    bouton.remove()
+  }
+</script>
+
+<style>
+  .pied {
+    background: var(--editorial-ink);
+    color: var(--editorial-paper);
+    font-family: var(--f-editorial);
+  }
+
+  /* La fin : centrée, comme l'accroche qu'elle referme. */
+  .pied__appel {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: center;
+    max-inline-size: 88rem;
+    margin-inline: auto;
+    padding: var(--e-9) var(--marge) var(--e-10);
+    text-align: center;
+  }
+
+  .pied__prix {
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    color: color-mix(in srgb, var(--editorial-paper) 78%, var(--editorial-ink));
+  }
+
+  /* Le dernier geste de la page : le surligneur, ici en trait jaune sous
+     « trouvé », tracé au défilement. Décoratif — le mot se lit sans lui. */
+  .pied__trouve {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .pied__trouve svg {
+    position: absolute;
+    inset-inline-start: -0.05em;
+    inset-block-end: -0.12em;
+    inline-size: calc(100% + 0.1em);
+    max-inline-size: none;
+    block-size: 0.22em;
+    overflow: visible;
+  }
+
+  .pied__trouve path {
+    fill: none;
+    stroke: var(--editorial-mark);
+    stroke-width: 5;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .pied__trouve path {
+        animation-name: tracer-trouve;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 60% cover 40%;
+      }
+    }
+  }
+
+  @keyframes tracer-trouve {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* La même police d'interface que le reste de la page. */
+  .pied__liens,
+  .pied__traceurs {
+    font-family: var(--f-texte);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .pied h2 {
+    max-inline-size: 14ch;
+    font-family: var(--f-editorial);
+    font-size: clamp(2.75rem, 9vw, 5.5rem);
+    font-weight: 650;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  .pied__appel :global(.pied__essai) {
+    justify-self: center;
+    margin-block-start: var(--e-3);
+  }
+
+  .pied__liens {
+    display: grid;
+    gap: var(--e-4);
+    padding: var(--e-5) var(--marge) var(--e-6);
+    border-block-start: var(--trait) solid var(--editorial-rule);
+    color: var(--editorial-bg);
+  }
+
+  .pied__liens ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2) var(--e-5);
+  }
+
+  .pied__liens a,
+  .pied__traceurs {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    text-decoration-color: var(--editorial-rule);
+    text-underline-offset: var(--e-1);
+  }
+
+  .pied__traceurs {
+    justify-self: start;
+    text-decoration: underline;
+  }
+
+  @media (max-width: 47.99rem) {
+    .pied__liens,
+    .pied__traceurs {
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .pied__liens {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--e-5);
+    }
+  }
+</style>

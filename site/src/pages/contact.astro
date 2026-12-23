@@ -1,0 +1,27 @@
+---
+// Pas de formulaire : une adresse de messagerie lue à la main suffit, et un
+// formulaire ajouterait un traitement de données sans rien apporter.
+import Texte from '../layouts/Texte.astro'
+---
+
+<Texte
+  titre="Contact"
+  description="Comment joindre Spontao."
+>
+  <p>
+    Pour une question sur le service, sur un pack ou sur tes données,
+    écris-nous. Nous répondons à la main.
+  </p>
+  <dl>
+    <dt>Adresse de messagerie</dt>
+    <dd><a href="mailto:contact@spontao.example">contact@spontao.example</a></dd>
+    <dt>Adresse postale</dt>
+    <dd>[Nom de l’éditeur], [Adresse de l’éditeur], France</dd>
+  </dl>
+  <p>
+    Pour exercer un droit sur tes données — accès, rectification, effacement,
+    portabilité, opposition —, la même adresse suffit&#160;: dis simplement ce
+    que tu demandes. Le détail est sur la page
+    <a href="/confidentialite">confidentialité</a>.
+  </p>
+</Texte>

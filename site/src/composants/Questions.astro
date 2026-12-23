@@ -1,0 +1,225 @@
+---
+import { offreGratuite } from '../donnees/liens.js'
+
+// Une idée par réponse, quinze mots au plus par phrase. On parle de réponses
+// d'entreprises, jamais d'entretiens ni d'embauches : ce ne sont pas des
+// choses que le service maîtrise.
+//
+// En accordéon : sur téléphone, six réponses ouvertes font un mur de texte ;
+// six questions fermées se parcourent d'un coup d'œil. <details> natif :
+// clavier, lecteurs d'écran et recherche dans la page fonctionnent sans script.
+const QUESTIONS = [
+  {
+    question: 'Depuis quelle adresse partent les candidatures ?',
+    reponse: 'Depuis ta boîte Gmail. L’entreprise voit ton nom et te répond directement.',
+  },
+  {
+    question: 'Est-ce que je valide avant l’envoi ?',
+    // Le mode automatique existe (migration 017) : le taire ferait de « rien ne
+    // part sans ton accord » une demi-vérité. Il reste un accord, donné d'avance.
+    reponse: 'Oui. Tu relis les entreprises et les lettres, puis tu valides chaque lot. Avec Pro ou Premium, tu peux choisir le mode automatique. Ton lot du matin part alors à 18 h, sauf si tu l’annules.',
+  },
+  {
+    question: 'L’essai gratuit, c’est quoi ?',
+    // Offre gratuite de la migration 033 : ce texte et 033 partent ensemble.
+    reponse: `À l’inscription, tu reçois ${offreGratuite.adresses} adresses trouvées gratuites, une seule fois, sans date limite. Une recherche qui ne trouve rien ne compte pas. Tes candidatures partent de ton Gmail, jusqu’à ${offreGratuite.envoisParJour} par jour. Explorer les entreprises reste gratuit.`,
+  },
+  {
+    question: 'Est-ce un abonnement ?',
+    reponse: 'Les formules présentées sont prévues, mais le paiement n’est pas encore ouvert. Aucun achat ne peut être effectué aujourd’hui.',
+  },
+  {
+    question: 'Et si je n’ai aucune réponse ?',
+    reponse: 'Aucune réponse n’est garantie : chaque entreprise décide. Spontao t’aide à écrire aux bonnes personnes, au bon endroit, avec une lettre juste.',
+  },
+  {
+    question: 'Que devient mon CV ?',
+    // Le CV n'est ni lu ni analysé : la lettre vient des réponses au
+    // questionnaire (application-draft.mjs), le CV part en pièce jointe.
+    reponse: 'Il part en pièce jointe de tes candidatures, tel quel. Spontao ne le lit pas : ta lettre vient de tes réponses. Tu peux le supprimer à tout moment.',
+  },
+]
+---
+
+<section class="questions" aria-labelledby="questions-titre">
+  <div class="questions__interieur">
+    <h2 id="questions-titre">Les questions qu’on poserait à ta place.</h2>
+
+    <div class="questions__liste">
+      {
+        QUESTIONS.map((item) => (
+          <details class="question">
+            <summary>
+              <span class="question__texte">{item.question}</span>
+              <span class="question__signe" aria-hidden="true" />
+            </summary>
+            <p class="question__reponse">
+              {item.reponse}
+              {item.aConfirmer && <span class="a-confirmer">À confirmer</span>}
+            </p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .questions {
+    padding: var(--e-9) var(--marge);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+  }
+
+  .questions__interieur {
+    display: grid;
+    gap: var(--e-6);
+    max-inline-size: 44rem;
+    margin-inline: auto;
+  }
+
+  .questions h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 9vw, 4.5rem);
+    font-weight: 650;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .questions__liste {
+    overflow: hidden;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+  }
+
+  .question + .question {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .question summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    min-block-size: 4rem;
+    padding: var(--e-3) var(--e-5);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .question summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .question summary:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: -3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .question summary:hover {
+      background: color-mix(in srgb, var(--editorial-accent) 5%, var(--editorial-paper));
+    }
+  }
+
+  /* Le signe : un plus dans un rond, qui devient une croix à l'ouverture. Deux
+     traits dessinés en CSS, pas une icône. */
+  .question__signe {
+    position: relative;
+    flex: none;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--editorial-accent) 10%, var(--editorial-paper));
+    transition: rotate var(--t-etat) var(--courbe), background-color var(--t-reaction) var(--courbe);
+  }
+
+  .question__signe::before,
+  .question__signe::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: 0.8rem;
+    block-size: 2px;
+    border-radius: 2px;
+    background: var(--editorial-accent);
+    translate: -50% -50%;
+  }
+
+  .question__signe::after {
+    rotate: 90deg;
+  }
+
+  .question[open] .question__signe {
+    rotate: 45deg;
+    background: var(--editorial-accent);
+  }
+
+  .question[open] .question__signe::before,
+  .question[open] .question__signe::after {
+    background: var(--editorial-paper);
+  }
+
+  .question__reponse {
+    padding: 0 var(--e-5) var(--e-5);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: var(--editorial-ink-2);
+  }
+
+  .a-confirmer {
+    display: inline-block;
+    margin-inline-start: var(--e-1);
+    padding: 0 var(--e-2);
+    border: 1.5px dashed color-mix(in srgb, var(--editorial-ink) 45%, transparent);
+    border-radius: var(--rayon-bouton);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  /* L'ouverture glisse là où le navigateur sait animer une hauteur
+     automatique ; ailleurs, elle s'ouvre d'un coup, sans rien perdre. */
+  @supports (interpolate-size: allow-keywords) {
+    .question {
+      interpolate-size: allow-keywords;
+    }
+
+    .question::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size var(--t-etat) var(--courbe),
+        content-visibility var(--t-etat) allow-discrete;
+    }
+
+    .question[open]::details-content {
+      block-size: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .question__signe {
+      transition: none;
+    }
+
+    .question::details-content {
+      transition: none;
+    }
+  }
+
+  @media (min-width: 56rem) {
+    .questions {
+      padding-block: var(--e-10);
+    }
+  }
+</style>

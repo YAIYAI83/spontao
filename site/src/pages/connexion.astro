@@ -1,0 +1,462 @@
+---
+import Application from '../layouts/Application.astro'
+
+const connexionDisponible = Boolean(
+  import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+)
+// Le bouton Google n'apparaît que lorsque le fournisseur est activé dans
+// Supabase : sans lui, Google renverrait une page d'erreur brute.
+const googleDisponible = connexionDisponible && import.meta.env.PUBLIC_CONNEXION_GOOGLE === 'oui'
+---
+
+<Application
+  titre="Connexion à la bêta — Spontao"
+  description="Reçois un lien sécurisé pour accéder à ton espace Spontao."
+  etat="Accès bêta"
+>
+  <main class="connexion" id="contenu" tabindex="-1">
+    <header class="connexion__entete">
+      <h1>Pas de mot de passe à retenir.</h1>
+      <p>Entre ton adresse. Tu reçois un lien, valable une seule fois.</p>
+    </header>
+
+    <section class="connexion__carte" aria-labelledby="connexion-titre">
+      <h2 id="connexion-titre" class="visuellement-cache">Recevoir mon lien</h2>
+      {googleDisponible && (
+        <div class="connexion__google">
+          <button type="button" id="connexion-google">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"></path>
+              <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"></path>
+              <path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.05l3.01-2.33z"></path>
+              <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"></path>
+            </svg>
+            Continuer avec Google
+          </button>
+          <p class="connexion__ou"><span>ou reçois un lien par e-mail</span></p>
+        </div>
+      )}
+      <form id="connexion-formulaire" data-configured={String(connexionDisponible)}>
+        <label>
+          <span>Ton adresse e-mail</span>
+          <input
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="toi@exemple.fr"
+            required
+            disabled={!connexionDisponible}
+          />
+        </label>
+        <button type="submit" disabled={!connexionDisponible}>Recevoir mon lien</button>
+        <p id="connexion-etat" role="status" aria-live="polite">
+          {connexionDisponible
+            ? 'Le lien part seulement quand tu cliques.'
+            : 'L’accès bêta n’est pas encore relié. Aucun e-mail ne peut partir depuis ce prototype.'}
+        </p>
+      </form>
+    </section>
+
+    <section class="connexion__transfert" id="connexion-transfert" aria-labelledby="connexion-transfert-titre" hidden>
+      <h2 id="connexion-transfert-titre">Si ton lien s’ouvre dans un autre navigateur</h2>
+      <p>Copie tes réponses ici avant d’ouvrir le lien reçu. Sur l’autre navigateur, colle-les dans « Code de reprise ». Le code ne contient pas ton CV, mais garde tes critères : ne le partage pas. Il expire après 30 minutes.</p>
+      <button type="button" id="copier-reprise">Copier mes réponses</button>
+      <textarea id="code-reprise-manuel" rows="3" aria-label="Code de reprise à copier" readonly hidden></textarea>
+      <p id="copier-reprise-etat" role="status" aria-live="polite"></p>
+    </section>
+
+    <aside class="connexion__permis" aria-labelledby="permis-titre">
+      <h2 id="permis-titre">Ce que la connexion te permet</h2>
+      <ul>
+        <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Retrouver ton CV et tes critères.</li>
+        <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Relire chaque entreprise et chaque message.</li>
+        <li><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Suivre ce qui a été envoyé.</li>
+      </ul>
+      <p>Elle ne donne aucun accès à ta boîte Gmail.</p>
+    </aside>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../lib/supabase'
+  import { CLE_BROUILLON, lireBrouillon, coderBrouillon } from '../lib/dossier-transfert.js'
+  import { messageErreurLien } from '../lib/connexion-erreurs.js'
+
+  const formulaire = document.querySelector<HTMLFormElement>('#connexion-formulaire')
+  const etat = document.querySelector<HTMLElement>('#connexion-etat')
+  const bouton = formulaire?.querySelector<HTMLButtonElement>('button')
+  const client = getSupabaseClient()
+  const retour = new URLSearchParams(window.location.search).get('retour') || ''
+  const retourDossier = retour === 'dossier'
+  // Achat commencé sur l'accueil : seules les trois offres connues sont
+  // acceptées, jamais une adresse libre (pas de redirection ouverte).
+  const offreAchat = /^achat-(essentiel|pro|premium)$/.exec(retour)?.[1] || ''
+  const destination = offreAchat ? `/?achat=${offreAchat}#prix`
+    : retourDossier ? '/app?reprise=1' : '/app/accueil'
+  const destinationApresLien = offreAchat ? `/?achat=${offreAchat}#prix`
+    : retourDossier ? '/app?reprise=1&connexion=ok' : '/app/accueil?connexion=ok'
+  if (offreAchat) {
+    const introduction = document.querySelector<HTMLElement>('.connexion__entete p')
+    if (introduction) introduction.textContent = 'Connecte-toi : la page de paiement s’ouvrira juste après.'
+  }
+  if (retourDossier) {
+    const introduction = document.querySelector<HTMLElement>('.connexion__entete p')
+    if (introduction) introduction.textContent = 'Connecte-toi pour reprendre ton dossier avant de déposer ton CV. Si le lien s’ouvre ailleurs, tu peux copier tes réponses ci-dessous.'
+    try {
+      const brut = localStorage.getItem(CLE_BROUILLON)
+      if (brut && lireBrouillon(brut)) {
+        const section = document.getElementById('connexion-transfert')
+        if (section) section.hidden = false
+      }
+    } catch { /* Le navigateur peut refuser le stockage local. */ }
+  }
+
+  document.getElementById('copier-reprise')?.addEventListener('click', async () => {
+    const etatCopie = document.getElementById('copier-reprise-etat')
+    const manuel = document.getElementById('code-reprise-manuel') as HTMLTextAreaElement | null
+    let code = null
+    try {
+      const brut = localStorage.getItem(CLE_BROUILLON)
+      if (brut) code = coderBrouillon(lireBrouillon(brut))
+    } catch { /* Même repli manuel si le stockage est indisponible. */ }
+    if (!code) {
+      if (etatCopie) etatCopie.textContent = 'Tes réponses ont expiré. Recommence les questions pour obtenir un nouveau code.'
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(code)
+      if (etatCopie) etatCopie.textContent = 'Réponses copiées. Colle-les sur la page ouverte par ton lien de connexion.'
+    } catch {
+      if (manuel) {
+        manuel.value = code
+        manuel.hidden = false
+        manuel.select()
+      }
+      if (etatCopie) etatCopie.textContent = 'Sélectionne et copie ce code, puis colle-le sur la page ouverte par ton lien.'
+    }
+  })
+
+  // Google crée le compte au premier passage, puis connecte. On ne demande que
+  // l'identité : la permission d'envoyer depuis Gmail se donne à part, dans
+  // Réglages, et seulement si la personne le veut.
+  const google = document.querySelector<HTMLButtonElement>('#connexion-google')
+  google?.addEventListener('click', async () => {
+    if (!client || !etat) return
+    google.disabled = true
+    etat.textContent = 'Ouverture de Google…'
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}${destination}` },
+    })
+    if (error) {
+      google.disabled = false
+      etat.textContent = 'La connexion avec Google n’a pas pu démarrer. Réessaie, ou reçois un lien par e-mail.'
+    }
+  })
+
+  if (client && formulaire && etat) {
+    client.auth.getSession().then(({ data }) => {
+      if (data.session) {
+        window.location.replace(destination)
+      }
+    })
+
+    formulaire.addEventListener('submit', async (evenement) => {
+      evenement.preventDefault()
+      if (!formulaire.reportValidity() || !bouton) return
+
+      const donnees = new FormData(formulaire)
+      const email = String(donnees.get('email') || '').trim().toLowerCase()
+      bouton.disabled = true
+      etat.textContent = 'Envoi du lien…'
+
+      const { error } = await client.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: `${window.location.origin}${destinationApresLien}` },
+      })
+
+      if (error) {
+        etat.textContent = messageErreurLien(error.code)
+        bouton.disabled = false
+        return
+      }
+
+      formulaire.reset()
+      etat.textContent = retourDossier
+        ? 'Lien envoyé. Si ton lien s’ouvre ailleurs, utilise le code de reprise ci-dessous. Regarde aussi dans tes courriers indésirables.'
+        : 'Lien envoyé. Regarde aussi dans tes courriers indésirables.'
+    })
+  }
+</script>
+
+<style>
+  /* Même langage que le questionnaire et l'accueil : une colonne centrée, une
+     carte arrondie, un bouton rond bleu, la police d'interface. */
+  .connexion {
+    display: grid;
+    gap: var(--e-6);
+    max-inline-size: 30rem;
+    margin-inline: auto;
+    padding: var(--e-8) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+  }
+
+  .visuellement-cache {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .connexion__entete {
+    display: grid;
+    gap: var(--e-3);
+    text-align: center;
+  }
+
+  .connexion h1 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.25rem, 8vw, 3.25rem);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .connexion__entete p {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .connexion__carte {
+    padding: var(--e-6) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+  }
+
+  .connexion__transfert {
+    display: grid;
+    gap: var(--e-3);
+    padding: var(--e-5);
+    border: var(--trait) solid var(--editorial-rule);
+    background: var(--editorial-paper);
+    line-height: 1.5;
+  }
+
+  .connexion__transfert[hidden],
+  .connexion__transfert textarea[hidden] {
+    display: none;
+  }
+
+  .connexion__transfert h2 {
+    font-family: var(--f-editorial);
+    font-size: var(--fs-titre-2);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .connexion__transfert button {
+    min-block-size: 48px;
+    padding: var(--e-3) var(--e-5);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .connexion__transfert textarea {
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: var(--e-3);
+    border: var(--trait) solid var(--editorial-rule);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    overflow-wrap: anywhere;
+  }
+
+  .connexion__transfert :is(button, textarea):focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  form,
+  form label {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  form label span {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  form input {
+    min-block-size: 52px;
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+  }
+
+  form input:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 1px;
+    border-color: var(--editorial-accent);
+  }
+
+  form button {
+    min-block-size: 52px;
+    margin-block-start: var(--e-2);
+    padding-inline: var(--e-6);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 14px 26px -16px color-mix(in srgb, var(--editorial-accent) 80%, transparent);
+    transition: background-color var(--t-reaction) var(--courbe);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    form button:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+    }
+  }
+
+  form button:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  form button:disabled,
+  form input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .connexion__google {
+    display: grid;
+    gap: var(--e-4);
+    margin-block-end: var(--e-4);
+  }
+
+  #connexion-google {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--e-3);
+    min-block-size: 52px;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t-reaction) var(--courbe);
+  }
+
+  #connexion-google svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    #connexion-google:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-ink) 5%, var(--editorial-paper));
+    }
+  }
+
+  #connexion-google:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  #connexion-google:disabled {
+    cursor: wait;
+    opacity: 0.6;
+  }
+
+  .connexion__ou {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--e-3);
+    font-size: 0.9375rem;
+    color: var(--editorial-ink-2);
+  }
+
+  .connexion__ou::before,
+  .connexion__ou::after {
+    content: '';
+    block-size: var(--trait);
+    background: color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+  }
+
+  #connexion-etat {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .connexion__permis {
+    display: grid;
+    gap: var(--e-3);
+    padding-inline: var(--e-2);
+  }
+
+  .connexion__permis h2 {
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .connexion__permis ul {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .connexion__permis li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+
+  .connexion__permis svg {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    translate: 0 0.14em;
+  }
+
+  .connexion__permis path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .connexion__permis > p {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+</style>

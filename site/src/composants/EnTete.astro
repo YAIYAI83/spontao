@@ -1,0 +1,80 @@
+---
+import Logo from './Logo.astro'
+import Essai from './Essai.astro'
+---
+
+<header class="entete">
+  <div class="entete__barre">
+    <Logo />
+    <nav aria-label="Navigation principale">
+      <a class="entete__lien" href="#fonctionnement">Comment ça part</a>
+      <Essai taille="normal" class="entete__essai" />
+    </nav>
+  </div>
+</header>
+
+<style>
+  .entete {
+    position: relative;
+    z-index: 5;
+    background: var(--editorial-bg);
+    color: var(--editorial-ink);
+    font-family: var(--f-editorial);
+  }
+
+  .entete__barre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    max-inline-size: 88rem;
+    margin-inline: auto;
+    padding: var(--e-3) var(--marge);
+    border-block-end: var(--trait) solid var(--editorial-rule);
+  }
+
+  .entete__lien {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    /* La même police que le bouton voisin : deux familles côte à côte dans une
+       barre de navigation, c'est ce qui la faisait paraître bricolée. */
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+    font-size: var(--fs-menu);
+    font-weight: 600;
+    text-decoration-color: var(--editorial-accent);
+    text-decoration-thickness: 0.14em;
+    text-underline-offset: 0.28em;
+  }
+
+  .entete nav {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .entete__lien:hover {
+      color: var(--editorial-accent);
+    }
+  }
+
+  /* Sur grand écran, l'en-tête reste en haut pendant la lecture : le bouton
+     d'essai est toujours à portée, comme la barre fixe sur téléphone. */
+  @media (min-width: 48rem) {
+    .entete {
+      position: sticky;
+      inset-block-start: 0;
+    }
+  }
+
+  /* Sur téléphone, l'en-tête ne garde que le logo : le bouton de l'accroche
+     est dans le premier écran, puis la barre fixe prend le relais. Deux fois le
+     même bouton à l'écran, c'est du bruit. */
+  @media (max-width: 36rem) {
+    .entete nav {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,167 @@
+---
+// Le tracé de l'enveloppe, et lui seul : un `<g>` dans un repère de 168 × 112,
+// sans racine SVG. C'est la SEULE géométrie d'enveloppe du site.
+//
+// Pourquoi un `<g>` et pas un `<symbol>` référencé par `<use>` : `<use>` crée un
+// arbre fantôme que les sélecteurs de classe du document n'atteignent pas de
+// façon fiable, et les deux variantes ont besoin de peindre chaque instance
+// différemment. Un groupe inséré en clair coûte quelques nœuds de plus et se
+// pilote entièrement au CSS.
+//
+// Deux propriétés personnalisées permettent à l'appelant de régler chaque
+// instance sans qu'aucune couleur ne soit écrite ici :
+//   --env-trait : la couleur du filet du corps ;
+//   --env-ep    : le multiplicateur d'épaisseur. Une enveloppe réduite à 0,85
+//                 reçoit calc(1 / 0.85), sinon ses filets tombent sous le pixel.
+//                 On ne se sert PAS de vector-effect="non-scaling-stroke", qui
+//                 prive Blink de la composition GPU et force un re-tracé à
+//                 chaque image.
+interface Props {
+  face?: 'face' | 'dos'
+  timbre?: boolean
+  cachet?: boolean
+  /** Le cachet réduit aux deux anneaux, sans texte : sous 7 px de taille
+   *  effective, un texte de cachet n'est plus qu'une bavure grise. */
+  etiquette?: string
+  class?: string
+}
+const { face = 'face', timbre = true, cachet = false, etiquette, class: classe = '' } = Astro.props
+---
+
+<g class:list={['env', classe]}>
+  <rect x="0.5" y="0.5" width="167" height="111" class="env__papier"></rect>
+
+  {
+    face === 'face' ? (
+      <>
+        {/* Liseré par avion en cadre intérieur : la bande imprimée des vraies
+            enveloppes de poste aérienne. */}
+        <g>
+          <rect x="5" y="5" width="158" height="5" fill="url(#par-avion)" />
+          <rect x="5" y="102" width="158" height="5" fill="url(#par-avion)" />
+          <rect x="5" y="10" width="5" height="92" fill="url(#par-avion)" />
+          <rect x="158" y="10" width="5" height="92" fill="url(#par-avion)" />
+        </g>
+
+        {/* Bloc d'adresse : des filets, pas du faux texte illisible. */}
+        <g class="env__adresse">
+          <rect x="24" y="60" width="74" height="2.4" />
+          <rect x="24" y="71" width="58" height="2.4" />
+          <rect x="24" y="82" width="40" height="2.4" />
+        </g>
+
+        {/* Étiquette « PAR AVION » collée en haut à gauche, comme sur le
+            courrier. Elle n'existe que SUR une enveloppe, jamais posée seule
+            dans le blanc. */}
+        <g class="env__etiquette">
+          <rect x="24" y="22" width="56" height="14" />
+          <text x="52" y="32">{etiquette ?? 'PAR AVION'}</text>
+        </g>
+
+        {timbre && (
+          <g class="env__timbre">
+            <g mask="url(#dentelure)" transform="translate(114 20) scale(0.74)">
+              <rect width="44" height="54" class="env__timbre-papier" />
+            </g>
+            <rect x="117" y="23" width="26" height="34" class="env__timbre-cadre" />
+            <rect x="122" y="29" width="16" height="11" class="env__timbre-enveloppe" />
+            <path d="M122 29 130 36 138 29" class="env__timbre-rabat" />
+            <rect x="122" y="43" width="16" height="3" fill="url(#par-avion)" />
+          </g>
+        )}
+
+        {cachet && (
+          // Cachet partiel : un tampon tombe rarement entièrement sur le
+          // timbre. Recadré par le bord de l'enveloppe, comme dans la réalité.
+          // Un cachet est irréversible : il ne s'efface pas, il ne rejoue pas.
+          <g class="env__cachet">
+            <circle cx="132" cy="38" r="26" />
+            <circle cx="132" cy="38" r="21" class="env__cachet-fin" />
+            <path d="M111 32h42M111 44h42" class="env__cachet-fin" />
+          </g>
+        )}
+      </>
+    ) : (
+      // Dos : les quatre plis du rabat. Le pli supérieur est le seul en rouge,
+      // pour que la pile garde l'accent de la charte même de dos.
+      <g class="env__plis">
+        <path d="M0.5 0.5 84 56 167.5 0.5" class="env__rabat" />
+        <path d="M0.5 111.5 62 56M167.5 111.5 106 56" />
+        <path d="M62 56h44" />
+      </g>
+    )
+  }
+</g>
+
+<style>
+  /* Toutes les couleurs viennent des jetons ; aucune n'est écrite en clair. Elles
+     sont posées par des règles CSS et jamais par un attribut de présentation :
+     var() dans un attribut de présentation SVG est ignoré et le remplissage
+     retombe au noir. */
+  .env__papier {
+    fill: var(--papier);
+    stroke: var(--env-trait, var(--filet-fort));
+    stroke-width: var(--env-ep, 1);
+  }
+
+  .env__adresse rect {
+    fill: var(--filet-fort);
+  }
+
+  .env__etiquette rect {
+    fill: none;
+    stroke: var(--rouge);
+    stroke-width: var(--env-ep, 1);
+  }
+
+  .env__etiquette text {
+    fill: var(--rouge);
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: 7.4px;
+    letter-spacing: 0.14em;
+    text-anchor: middle;
+  }
+
+  .env__timbre-papier {
+    fill: var(--bg);
+  }
+
+  .env__timbre-cadre {
+    fill: none;
+    stroke: var(--filet-fort);
+    stroke-width: calc(0.9 * var(--env-ep, 1));
+  }
+
+  .env__timbre-enveloppe {
+    fill: none;
+    stroke: var(--encre);
+    stroke-width: calc(1.1 * var(--env-ep, 1));
+  }
+
+  .env__timbre-rabat {
+    fill: none;
+    stroke: var(--rouge);
+    stroke-width: calc(1.1 * var(--env-ep, 1));
+  }
+
+  .env__cachet {
+    fill: none;
+    stroke: var(--tampon);
+    stroke-width: calc(1.6 * var(--env-ep, 1));
+  }
+
+  .env__cachet .env__cachet-fin {
+    stroke-width: calc(0.8 * var(--env-ep, 1));
+  }
+
+  .env__plis {
+    fill: none;
+    stroke: var(--filet-fort);
+    stroke-width: var(--env-ep, 1);
+  }
+
+  .env__plis .env__rabat {
+    stroke: var(--rouge);
+  }
+</style>

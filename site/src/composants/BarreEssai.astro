@@ -1,0 +1,102 @@
+---
+// La barre fixe du téléphone. Elle porte le même bouton que le reste de la page
+// — même composant, donc même texte, même destination, même Lead.
+//
+// Elle ne se montre que lorsqu'aucun autre bouton d'essai n'est à l'écran :
+// dans le premier écran, celui de l'accroche suffit, et deux fois le même
+// bouton côte à côte, c'est du bruit. Sans JavaScript, elle reste simplement
+// affichée en permanence.
+import Essai from './Essai.astro'
+---
+
+<div class="barre-essai" id="barre-essai">
+  <Essai class="barre-essai__bouton" />
+</div>
+
+<script>
+  const barre = document.getElementById('barre-essai')
+  // Ce qui fait s'effacer la barre : tout autre bouton d'essai à l'écran, mais
+  // aussi le pied de page et le panneau de consentement. Ainsi elle ne recouvre
+  // jamais la fin de la page — ni, surtout, les boutons Refuser et Accepter —
+  // sans réserver de marge sous le pied.
+  const autres = [
+    ...[...document.querySelectorAll('a.essai')].filter((lien) => barre && !barre.contains(lien)),
+    document.querySelector('.pied__liens'),
+    document.getElementById('recepisse'),
+  ].filter((element): element is Element => Boolean(element))
+
+  if (barre && 'IntersectionObserver' in window && autres.length > 0) {
+    const visibles = new Set<Element>()
+    const appliquer = () => {
+      const montrer = visibles.size === 0
+      barre.classList.toggle('barre-essai--visible', montrer)
+      // Hors de l'écran, elle ne doit pas non plus être atteignable au clavier.
+      barre.inert = !montrer
+    }
+    barre.inert = true
+    const observateur = new IntersectionObserver((entrees) => {
+      for (const entree of entrees) {
+        // Une surface réelle est exigée. Le bouton de l'en-tête, masqué sur
+        // téléphone, n'a qu'une boîte vide collée au coin de l'écran — que
+        // Chrome compte comme « à l'écran ». Sans ce test, la barre ne sortait
+        // jamais.
+        const aSurface = entree.boundingClientRect.width > 0 && entree.boundingClientRect.height > 0
+        if (entree.isIntersecting && aSurface) visibles.add(entree.target)
+        else visibles.delete(entree.target)
+      }
+      appliquer()
+    })
+    for (const lien of autres) observateur.observe(lien)
+  } else if (barre) {
+    barre.classList.add('barre-essai--visible')
+  }
+</script>
+
+<style>
+  .barre-essai {
+    display: none;
+  }
+
+  @media (max-width: 47.99rem) {
+    .barre-essai {
+      position: fixed;
+      z-index: 20;
+      inset-inline: 0;
+      inset-block-end: 0;
+      display: block;
+      padding: var(--e-3) var(--marge) calc(var(--e-3) + env(safe-area-inset-bottom));
+      background: var(--editorial-paper);
+      border-block-start: var(--trait) solid var(--editorial-ink);
+      /* Rangée hors de l'écran par défaut : elle n'apparaît qu'une fois le
+         bouton de l'accroche sorti de la vue, sans clignoter au chargement. */
+      transform: translateY(110%);
+      transition: transform var(--t-etat) var(--courbe);
+    }
+
+    .barre-essai--visible {
+      transform: none;
+    }
+
+    .barre-essai :global(.barre-essai__bouton) {
+      inline-size: 100%;
+    }
+  }
+
+  /* Sans JavaScript, la barre reste affichée partout : il faut alors lui
+     réserver sa place sous le pied, sinon elle recouvre la fin de la page. */
+  @media (max-width: 47.99rem) and (scripting: none) {
+    .barre-essai {
+      transform: none;
+    }
+
+    :global(body) {
+      padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .barre-essai {
+      transition: none;
+    }
+  }
+</style>

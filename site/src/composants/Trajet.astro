@@ -1,0 +1,442 @@
+---
+// « Comment ça part » : trois feuilles posées sur la table, reliées au stylo.
+// C'est la démonstration que les concurrents placent sous leur accroche, mais
+// dessinée comme un dossier papier plutôt que comme une fausse interface : tout
+// y est marqué « exemple », aucune entreprise n'est nommée, et la lettre ne
+// contient que des faits tirés des réponses au questionnaire — la règle même
+// du produit. Le CV n'est jamais lu ni analysé : le serveur le joint tel quel
+// au message (delivery-worker). La première feuille montre donc les réponses,
+// pas un CV « repéré ».
+//
+// Le mouvement suit le défilement et se rejoue à l'envers : chaque feuille se
+// pose, le stylo entoure les réponses reprises, la ligne clé de la lettre se
+// surligne. L'état de repos est l'état final : sans animation, tout est là.
+// Le plafond dépend de la formule (migration 033) : la fourchette, pas un seul nombre.
+import { envoisParJourMin, envoisParJourMax } from '../donnees/liens.js'
+---
+
+<section class="parcours" id="fonctionnement" aria-labelledby="parcours-titre">
+  <header class="parcours__entete">
+    <h2 id="parcours-titre">Comment ça part.</h2>
+    <p class="parcours__exemple">Exemple · de tes réponses à l’envoi</p>
+  </header>
+
+  <ol class="table">
+    <li class="etape etape--cv">
+      <h3><span class="etape__numero">1</span> Tu dis ce que tu cherches.</h3>
+      <div class="pile"><div class="feuille" aria-label="Tes réponses : métier, disponibilité, ville">
+        <p class="feuille__entete">Tes réponses</p>
+        <ul class="cv">
+          <li>
+            <span>Alternance <span class="entoure">marketing<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M6 24 C4 10 40 4 70 6 C92 8 99 18 94 28 C88 38 40 38 16 34 C6 32 2 26 10 18"></path></svg></span></span>
+            <span class="note"><svg class="note__fleche" viewBox="0 0 22 12" aria-hidden="true"><path d="M21 6.5 C15 5 9 7 2.5 6 M7.5 1.5 L2 6 L7.5 10.5"></path></svg>métier</span>
+          </li>
+          <li>
+            <span>Dès <span class="entoure">octobre<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M8 26 C3 12 36 3 66 5 C90 7 99 17 95 27 C90 37 44 39 18 35 C7 33 3 27 12 17"></path></svg></span></span>
+            <span class="note"><svg class="note__fleche" viewBox="0 0 22 12" aria-hidden="true"><path d="M21 6.5 C15 5 9 7 2.5 6 M7.5 1.5 L2 6 L7.5 10.5"></path></svg>dispo</span>
+          </li>
+          <li>
+            <span>À <span class="entoure">Lyon<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M7 25 C2 11 38 2 68 4 C93 7 99 18 94 29 C87 38 42 38 17 35 C6 33 2 26 11 16"></path></svg></span></span>
+            <span class="note"><svg class="note__fleche" viewBox="0 0 22 12" aria-hidden="true"><path d="M21 6.5 C15 5 9 7 2.5 6 M7.5 1.5 L2 6 L7.5 10.5"></path></svg>ville</span>
+          </li>
+        </ul>
+        <p class="feuille__pied">Ton CV est joint tel quel : Spontao ne le lit pas.</p>
+      </div></div>
+    </li>
+
+    <li class="fleche" aria-hidden="true">
+      <svg viewBox="0 0 60 90"><path pathLength="1" d="M30 4 C14 30 46 52 30 82 M18 70 L30 84 L42 70"></path></svg>
+    </li>
+
+    <li class="etape etape--liste">
+      <h3><span class="etape__numero">2</span> On trouve les entreprises.</h3>
+      <div class="pile"><div class="feuille" aria-label="Les entreprises trouvées, gardées ou écartées">
+        <p class="feuille__entete">Autour de Lyon</p>
+        <ul class="liste">
+          <li class="liste__gardee"><svg class="marque" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Agence de com · Lyon 3e</li>
+          <li class="liste__gardee"><svg class="marque" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Studio de design · Villeurbanne</li>
+          <li class="liste__ecartee"><svg class="marque marque--croix" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4 L14 14 M14 4 L4 14"></path></svg><span>Agence d’intérim · Lyon 7e</span></li>
+          <li class="liste__gardee"><svg class="marque" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>Association culturelle · Lyon 1er</li>
+        </ul>
+        <p class="feuille__pied">Tu gardes. Tu écartes.</p>
+      </div></div>
+    </li>
+
+    <li class="fleche" aria-hidden="true">
+      <svg viewBox="0 0 60 90"><path pathLength="1" d="M30 4 C46 30 14 52 30 82 M18 70 L30 84 L42 70"></path></svg>
+    </li>
+
+    <li class="etape etape--lettre">
+      <h3><span class="etape__numero">3</span> On écrit, tu valides, ça part.</h3>
+      <div class="pile"><div class="feuille" aria-label="La lettre préparée, prête à partir après ton accord">
+        <p class="feuille__entete">À : Agence de com · Lyon 3e</p>
+        <p class="lettre__ligne">Madame, Monsieur,</p>
+        <p class="lettre__ligne">
+          <span class="surligneur surligneur--lecture">Je cherche une alternance en marketing, dès octobre, à Lyon.</span>
+        </p>
+        <p class="lettre__ligne lettre__suite">Mon CV est joint à ce message…</p>
+        <p class="feuille__pied feuille__pied--envoi">
+          Part de ton Gmail après ton accord · {envoisParJourMin}&#160;à&#160;{envoisParJourMax} par jour selon ta formule
+        </p>
+      </div></div>
+    </li>
+  </ol>
+</section>
+
+<style>
+  .parcours {
+    padding: var(--e-9) var(--marge) var(--e-10);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font-family: var(--f-editorial);
+  }
+
+  .parcours__entete {
+    display: grid;
+    justify-items: center;
+    gap: var(--e-3);
+    margin-block-end: var(--e-8);
+    text-align: center;
+  }
+
+  .parcours h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 9vw, 5rem);
+    font-weight: 650;
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+  }
+
+  .parcours__exemple {
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  /* — La table : trois feuilles et deux flèches. Colonne sur téléphone, rangée
+     sur grand écran. — */
+  .table {
+    display: grid;
+    justify-items: center;
+    gap: var(--e-4);
+    max-inline-size: 80rem;
+    margin-inline: auto;
+  }
+
+  /* Chaque étape isole ses calques : la seconde feuille reste sous la
+     première, mais au-dessus du fond de la section. */
+  .etape {
+    isolation: isolate;
+    display: grid;
+    gap: var(--e-4);
+    inline-size: min(100%, 23rem);
+  }
+
+  .etape h3 {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-family: var(--f-editorial);
+    font-size: var(--fs-titre-2);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  .etape__numero {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.2rem;
+    block-size: 2.2rem;
+    border: var(--trait) solid var(--editorial-ink);
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  /* La pile porte la rotation et la seconde feuille, décalée dessous. Pourquoi
+     pas la feuille elle-même : une rotation crée un contexte d'empilement, et
+     la seconde feuille (z-index -1) passait alors PAR-DESSUS le fond de la
+     première. Pas d'ombre portée : le décalage suffit à la rendre physique. */
+  .pile {
+    position: relative;
+    rotate: var(--penche, 0deg);
+  }
+
+  .pile::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: var(--e-2) calc(-1 * var(--e-2)) calc(-1 * var(--e-2)) var(--e-2);
+    background: var(--editorial-bg);
+    border: var(--trait) solid var(--editorial-ink);
+  }
+
+  .feuille {
+    display: grid;
+    gap: var(--e-3);
+    padding: var(--e-5);
+    background: var(--editorial-paper);
+    border: var(--trait) solid var(--editorial-ink);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+
+  .etape--cv .pile { --penche: -1.6deg; }
+  .etape--liste .pile { --penche: 1.2deg; }
+  .etape--lettre .pile { --penche: -0.8deg; }
+
+  .feuille__entete,
+  .feuille__pied {
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    letter-spacing: 0.01em;
+  }
+
+  .feuille__entete {
+    padding-block-end: var(--e-2);
+    border-block-end: var(--trait) solid var(--editorial-rule);
+    color: var(--editorial-ink-2);
+  }
+
+  .feuille__pied {
+    color: var(--editorial-accent);
+  }
+
+  /* — 1. Les réponses, annotées au stylo. — */
+  .cv {
+    display: grid;
+    gap: var(--e-4);
+    padding-block: var(--e-2);
+  }
+
+  /* Le texte à gauche, la note au stylo toujours à droite, sur la même ligne. */
+  .cv li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-size: 1.125rem;
+  }
+
+  /* inline-block, et non un simple span : un mot en ligne n'est pas un cadre
+     fiable pour un SVG positionné, qui prenait alors la largeur du mot au lieu
+     de le déborder. Un SVG ne s'étire pas entre left et right : sa largeur est
+     donc donnée explicitement. */
+  .entoure {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  /* base.css plafonne tout SVG à max-width: 100 % — c'est ce qui collait le
+     cercle à la largeur exacte du mot. Ici, le trait DOIT déborder. */
+  .entoure svg {
+    max-inline-size: none;
+    position: absolute;
+    inset-inline-start: -0.4em;
+    inset-block-start: -0.32em;
+    inline-size: calc(100% + 0.8em);
+    block-size: calc(100% + 0.64em);
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .entoure path,
+  .fleche path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+
+  .note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-1);
+    font-family: var(--f-mono);
+    font-size: 1rem;
+    color: var(--editorial-accent);
+  }
+
+  /* Flèche tracée au stylo : « ← » n'existe pas dans les polices découpées. */
+  .note__fleche {
+    inline-size: 1.3em;
+    block-size: 0.75em;
+    overflow: visible;
+  }
+
+  .note__fleche path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* — 2. La liste, triée par la personne. — */
+  .liste {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .liste li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-2);
+  }
+
+  /* Coches et croix tracées au stylo, en SVG : les caractères ✓ et ✕ ne sont
+     pas dans les polices découpées et tombaient dans une police de secours. */
+  .marque {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    translate: 0 0.14em;
+  }
+
+  .marque path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .marque--croix path {
+    stroke: var(--editorial-ink-2);
+  }
+
+  .liste__ecartee span {
+    position: relative;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Le trait qui barre : un vrai trait de stylo, tracé de gauche à droite. */
+  .liste__ecartee span::after {
+    content: '';
+    position: absolute;
+    inset-inline: -0.1em;
+    inset-block-start: 55%;
+    block-size: 2px;
+    background: var(--editorial-ink);
+    transform-origin: left center;
+  }
+
+  /* — 3. La lettre. — */
+  .lettre__suite {
+    color: var(--editorial-ink-2);
+  }
+
+  .feuille__pied--envoi {
+    padding-block-start: var(--e-2);
+    border-block-start: var(--trait) solid var(--editorial-rule);
+  }
+
+  /* — Les flèches de stylo entre les feuilles. — */
+  .fleche {
+    display: grid;
+    place-items: center;
+  }
+
+  .fleche svg {
+    inline-size: 2.6rem;
+    block-size: 3.9rem;
+    overflow: visible;
+  }
+
+  /* — Grand écran : les trois feuilles côte à côte, les flèches couchées. — */
+  @media (min-width: 64rem) {
+    .table {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: start;
+      gap: var(--e-4);
+    }
+
+    .etape {
+      inline-size: 100%;
+    }
+
+    .fleche {
+      align-self: center;
+      margin-block-start: var(--e-9);
+    }
+
+    .fleche svg {
+      rotate: -90deg;
+    }
+  }
+
+  /* — Le mouvement, lié au défilement. Rien ne part d'une opacité nulle :
+     chaque animation retire seulement un décalage. Longhands uniquement. — */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .pile {
+        animation-name: poser;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 90%;
+      }
+
+      .entoure path,
+      .fleche path {
+        animation-name: tracer;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 60% cover 40%;
+      }
+
+      /* Les trois cercles se tracent l'un après l'autre, comme une main. */
+      .cv li:nth-child(2) path { animation-range: entry 80% cover 48%; }
+      .cv li:nth-child(3) path { animation-range: entry 100% cover 56%; }
+
+      .liste__ecartee span::after {
+        animation-name: barrer;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 70% cover 45%;
+      }
+    }
+  }
+
+  @keyframes poser {
+    from {
+      translate: 0 var(--e-6);
+      rotate: 0deg;
+    }
+    to {
+      translate: 0 0;
+      rotate: var(--penche, 0deg);
+    }
+  }
+
+  @keyframes tracer {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes barrer {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+</style>

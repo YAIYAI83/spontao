@@ -1,0 +1,25 @@
+# Dépendances et sorties de build
+site/node_modules/
+site/dist/
+site/.astro/
+
+# Secrets locaux — les exemples restent suivis
+.env
+.env.*
+!.env.example
+!site/.env.example
+
+# Fichiers système et journaux
+.DS_Store
+Thumbs.db
+*.log
+
+
+
+# Fichiers de travail locaux (CV, PDF) : jamais versionnés.
+tmp/
+
+# Mobile et autres installations
+node_modules/
+dist/
+.expo/

@@ -1,0 +1,148 @@
+---
+// Tampon d'oblitération, dessiné en code. Structure d'un vrai cachet français :
+// nom du bureau sur l'arc supérieur, date au centre entre deux filets, mention
+// en pied. L'encre est volontairement diluée — un cachet est une empreinte
+// usée, pas un aplat.
+//
+// La date est celle de la compilation : un cachet date le départ d'une lettre,
+// c'est toute sa fonction. Ce n'est pas un indicateur de résultat, et rien
+// n'est recalculé côté visiteur.
+interface Props {
+  date?: string
+  mention?: string
+  rotation?: number
+  taille?: number
+  class?: string
+  /** Le cachet s'imprime au défilement : lié à la position dans la fenêtre,
+   *  donc réversible et interruptible, et jamais à un observateur qui poserait
+   *  une classe une fois pour toutes. */
+  impression?: boolean
+  /** Sans texte : seuls les anneaux et les deux filets. À employer sous 80 px,
+   *  où « SPONTANEO » tomberait sous 6 px de taille effective et ne serait plus
+   *  qu'une bavure grise — sans compter qu'il dépendrait alors du chargement de
+   *  la monospace, donc d'un repeint. Une oblitération partielle est de toute
+   *  façon plus juste : un cachet tombe rarement en entier. */
+  texte?: boolean
+}
+
+const dateDeCompilation = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: '2-digit',
+})
+  .format(new Date())
+  .replaceAll('/', '.')
+
+const {
+  date = dateDeCompilation,
+  mention = 'Envoyé',
+  rotation = -7,
+  taille = 92,
+  class: classe = '',
+  impression = false,
+  texte = true,
+} = Astro.props
+---
+
+<svg
+  class:list={['tampon', { 'tampon--impression': impression }, classe]}
+  style={`--rot:${rotation}deg; --taille:${taille}px`}
+  viewBox="0 0 92 92"
+  width={taille}
+  height={taille}
+  aria-hidden="true"
+  focusable="false"
+>
+  <g class="tampon__traits">
+    <circle cx="46" cy="46" r="37" stroke-width="1.8"></circle>
+    <circle cx="46" cy="46" r="31" stroke-width="0.9"></circle>
+    <path d="M18 38h56M18 55h56" stroke-width="0.9"></path>
+  </g>
+  {
+    texte && (
+      <g class="tampon__texte">
+        <text class="tampon__bureau">
+          <textPath href="#arc-tampon" startOffset="50%">
+            SPONTANEO
+          </textPath>
+        </text>
+        <text x="46" y="50.2" class="tampon__date">
+          {date}
+        </text>
+        <text x="46" y="65.5" class="tampon__mention">
+          {mention.toUpperCase()}
+        </text>
+      </g>
+    )
+  }
+</svg>
+
+<style>
+  .tampon {
+    display: block;
+    width: var(--taille);
+    height: var(--taille);
+    /* Un cachet n'est jamais posé droit. */
+    rotate: var(--rot);
+  }
+
+  .tampon__traits {
+    fill: none;
+    stroke: var(--tampon);
+  }
+
+  .tampon__texte {
+    fill: var(--tampon);
+    font-family: var(--f-mono);
+    font-weight: 500;
+    text-anchor: middle;
+  }
+
+  .tampon__bureau {
+    font-size: 7px;
+    letter-spacing: 0.2em;
+  }
+
+  .tampon__date {
+    font-size: 11px;
+    letter-spacing: 0.05em;
+  }
+
+  .tampon__mention {
+    font-size: 7px;
+    letter-spacing: 0.22em;
+  }
+
+  /* L'impression du cachet. L'état de repos — celui d'un navigateur sans
+     animation-timeline, d'un visiteur en mouvement réduit, ou d'une page sans
+     JavaScript — est le cachet posé, net et entier : l'animation ne fait que
+     retirer un excès d'échelle et une encre pas encore appuyée. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      /* Longhands, et JAMAIS le raccourci « animation » : le minificateur replie
+         animation-timeline dans le raccourci — « animation: linear both rouler
+         scroll(root) » — forme que les navigateurs ne parsent pas. La
+         declaration devient invalide et l'animation disparait ENTIEREMENT, en
+         production seulement. Constate sur la sortie compilee, pas en
+         developpement. */
+      .tampon--impression {
+        animation-name: tampon-impression;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 18% entry 72%;
+      }
+
+      @keyframes tampon-impression {
+        from {
+          scale: 1.16;
+          opacity: 0.22;
+        }
+        to {
+          scale: 1;
+          opacity: 1;
+        }
+      }
+    }
+  }
+</style>

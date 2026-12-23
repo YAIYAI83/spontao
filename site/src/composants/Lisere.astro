@@ -1,0 +1,29 @@
+---
+// Le liseré « par avion » : la bande de chevrons rouge et bleu qui borde les
+// enveloppes de poste aérienne. Décoratif au sens strict, donc masqué aux
+// lecteurs d'écran.
+interface Props {
+  hauteur?: number
+  class?: string
+}
+const { hauteur = 8, class: classe = '' } = Astro.props
+---
+
+<svg
+  class:list={['lisere', classe]}
+  style={`--h:${hauteur}px`}
+  height={hauteur}
+  width="100%"
+  aria-hidden="true"
+  focusable="false"
+>
+  <rect width="100%" height="100%" fill="url(#par-avion)"></rect>
+</svg>
+
+<style>
+  .lisere {
+    display: block;
+    height: var(--h);
+    width: 100%;
+  }
+</style>

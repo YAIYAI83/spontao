@@ -1,0 +1,74 @@
+---
+// Timbre dentelé, dessiné en code. Le papier est masqué par la dentelure
+// définie dans DefsSVG — un masque SVG appliqué à un élément SVG, et non un
+// mask CSS : c'est le seul montage qui se rende partout de la même façon.
+interface Props {
+  valeur?: string
+  taille?: number
+  rotation?: number
+  class?: string
+}
+const { valeur = '20 g', taille = 44, rotation = 0, class: classe = '' } = Astro.props
+---
+
+<svg
+  class:list={['timbre', classe]}
+  style={`--larg:${taille}px; --rot:${rotation}deg`}
+  viewBox="0 0 44 54"
+  width={taille}
+  height={(taille * 54) / 44}
+  aria-hidden="true"
+  focusable="false"
+>
+  <g mask="url(#dentelure)">
+    <rect width="44" height="54" class="timbre__papier"></rect>
+  </g>
+  <!-- Cadre intérieur : un filet, jamais une ombre. -->
+  <rect x="4.5" y="4.5" width="35" height="45" class="timbre__cadre"></rect>
+  <!-- L'enveloppe de la marque, reprise en vignette. -->
+  <rect x="11" y="14" width="22" height="15" class="timbre__enveloppe"></rect>
+  <path d="M11 14 22 23 33 14" class="timbre__rabat"></path>
+  <!-- Bande « par avion » en pied de vignette. -->
+  <rect x="11" y="33" width="22" height="4" fill="url(#par-avion)"></rect>
+  <text x="22" y="46" class="timbre__valeur">{valeur}</text>
+</svg>
+
+<style>
+  .timbre {
+    display: block;
+    width: var(--larg);
+    height: auto;
+    rotate: var(--rot);
+  }
+
+  .timbre__papier {
+    fill: var(--papier);
+  }
+
+  .timbre__cadre {
+    fill: none;
+    stroke: var(--filet-fort);
+    stroke-width: 1;
+  }
+
+  .timbre__enveloppe {
+    fill: none;
+    stroke: var(--encre);
+    stroke-width: 1.4;
+  }
+
+  .timbre__rabat {
+    fill: none;
+    stroke: var(--rouge);
+    stroke-width: 1.4;
+  }
+
+  .timbre__valeur {
+    fill: var(--encre-2);
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: 7px;
+    letter-spacing: 0.04em;
+    text-anchor: middle;
+  }
+</style>

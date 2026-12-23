@@ -1,0 +1,494 @@
+---
+import '../styles/jetons.css'
+import '../styles/base.css'
+import '../styles/app.css'
+import Logo from '../composants/Logo.astro'
+import { supabaseConfigured } from '../lib/supabase'
+
+interface Props {
+  titre: string
+  description: string
+  etat?: string
+}
+
+const { titre, description, etat = supabaseConfigured ? 'Ton espace' : 'Prototype local' } = Astro.props
+// La page courante est marquée pour les lecteurs d'écran et à l'œil : sans
+// repère, des boutons identiques ne disent pas où l'on se trouve. Le fil
+// « Pour toi » vit dans la page de recherche : elle l'allume aussi.
+const ici = Astro.url.pathname.replace(/\/$/, '')
+const courant = (...chemins: string[]) => (chemins.includes(ici) ? 'page' : undefined)
+// Sur téléphone, chaque onglet porte un pictogramme au-dessus d'un libellé
+// court : cinq mots pleins ne tenaient pas sur 375 px sans devenir illisibles.
+// Les tracés sont des repères de navigation, pas un décor.
+const ONGLETS = [
+  { href: '/app/accueil', libelle: 'Accueil', chemins: ['/app/accueil'],
+    trace: 'M4 11 12 4l8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5' },
+  { href: '/app/pour-toi', libelle: 'Pour toi', chemins: ['/app/pour-toi', '/app/recherche', '/app'],
+    trace: 'M12 3.5l2.1 5.4 5.4 2.1-5.4 2.1L12 18.5l-2.1-5.4L4.5 11l5.4-2.1z' },
+  { href: '/app/candidatures', libelle: 'Candidatures', court: 'Suivi', chemins: ['/app/candidatures', '/app/attestation'],
+    trace: 'M3.5 6.5h17v11h-17zM3.5 7l8.5 6.5L20.5 7' },
+  { href: '/app/profil', libelle: 'Profil', chemins: ['/app/profil'],
+    trace: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c.8-3.7 3.8-5.5 7.5-5.5s6.7 1.8 7.5 5.5' },
+  { href: '/app/reglages', libelle: 'Réglages', chemins: ['/app/reglages', '/app/donnees'],
+    trace: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5' },
+]
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{titre}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f3eedf" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link
+      rel="preload"
+      href="/fonts/newsreader.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/plex-mono-500.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+  </head>
+  <body class="application">
+    <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+    <header class="barre-app">
+      <Logo />
+      <p class="barre-app__etat">{etat}</p>
+      <button type="button" class="barre-app__deconnexion" id="deconnexion-globale">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3.5H6.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1H15M18.5 12H10M18.5 12l-3-3M18.5 12l-3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <span>Déconnexion</span>
+      </button>
+      <nav class="barre-app__liens" aria-label="Espace candidat">
+        {ONGLETS.map((onglet) => (
+          <a href={onglet.href} aria-current={courant(...onglet.chemins)} aria-label={onglet.libelle}>
+            <svg class="onglet__picto" viewBox="0 0 24 24" aria-hidden="true"><path d={onglet.trace}></path></svg>
+            <span class="onglet__court" aria-hidden="true">{onglet.court || onglet.libelle}</span>
+            <span class="onglet__long" aria-hidden="true">{onglet.libelle}</span>
+          </a>
+        ))}
+      </nav>
+    </header>
+    <aside class="bandeau-auto" id="bandeau-auto" aria-label="Mode automatique" hidden>
+      <p id="bandeau-auto-texte">Mode automatique actif.</p>
+      <details class="bandeau-auto__lot" id="bandeau-auto-lot" hidden>
+        <summary>Voir le lot de ce soir</summary>
+        <ul id="bandeau-auto-liste"></ul>
+      </details>
+      <div class="bandeau-auto__actions">
+        <button type="button" id="bandeau-auto-annuler" hidden>Annuler ce soir</button>
+        <button type="button" id="bandeau-auto-pause">Pause</button>
+      </div>
+    </aside>
+    <slot />
+  </body>
+</html>
+
+<script>
+  import { getSupabaseClient } from '../lib/supabase'
+
+  // Sur chaque page de l'espace : la visite est notée (sept jours sans visite
+  // arrêtent le mode automatique), et s'il est actif, le lot du soir et la
+  // pause sont à portée de pouce, où que l'on soit.
+  const client = getSupabaseClient()
+  const bandeau = document.getElementById('bandeau-auto')
+  const texte = document.getElementById('bandeau-auto-texte')
+  let lotDuSoir: string | null = null
+
+  async function bandeauAuto() {
+    if (!client || !bandeau || !texte) return
+    const { data: session } = await client.auth.getSession()
+    if (!session.session) return
+    await client.rpc('note_visit')
+    const { data: reglage } = await client.from('auto_send_settings').select('actif').maybeSingle()
+    if (!reglage?.actif) {
+      bandeau.hidden = true
+      return
+    }
+    const { data: lots } = await client
+      .from('send_batches')
+      .select('id,part_le,batch_items(position,applications(search_companies(companies(name))))')
+      .eq('origine', 'auto').eq('status', 'draft')
+      .order('part_le').limit(1)
+    const lot = (lots || [])[0] as any
+    lotDuSoir = lot?.id || null
+    const noms = ((lot?.batch_items || []) as any[])
+      .sort((a, b) => a.position - b.position)
+      .map((item) => {
+        const liaison = Array.isArray(item.applications) ? item.applications[0] : item.applications
+        const societe = liaison?.search_companies?.companies
+        return (Array.isArray(societe) ? societe[0] : societe)?.name
+      })
+      .filter(Boolean) as string[]
+    texte.textContent = noms.length
+      ? `Mode automatique : ${noms.length} candidature${noms.length > 1 ? 's partent' : ' part'} ce soir à 18 h.`
+      : 'Mode automatique actif. Ton prochain lot sera préparé demain matin.'
+    const liste = document.getElementById('bandeau-auto-liste')
+    if (liste) liste.replaceChildren(...noms.map((nom) => Object.assign(document.createElement('li'), { textContent: nom })))
+    const details = document.getElementById('bandeau-auto-lot')
+    if (details) details.hidden = !noms.length
+    const annuler = document.getElementById('bandeau-auto-annuler')
+    if (annuler) annuler.hidden = !lotDuSoir
+    bandeau.hidden = false
+  }
+
+  document.getElementById('bandeau-auto-annuler')?.addEventListener('click', async () => {
+    if (!client || !lotDuSoir) return
+    const { error } = await client.rpc('cancel_auto_batch', { _batch_id: lotDuSoir })
+    if (texte) texte.textContent = error
+      ? 'Le lot n’a pas pu être annulé. Réessaie dans un instant.'
+      : 'Lot de ce soir annulé. Rien ne part aujourd’hui.'
+    if (!error) {
+      lotDuSoir = null
+      document.getElementById('bandeau-auto-annuler')!.hidden = true
+      document.getElementById('bandeau-auto-lot')!.hidden = true
+    }
+  })
+
+  document.getElementById('bandeau-auto-pause')?.addEventListener('click', async () => {
+    if (!client) return
+    const { error } = await client.rpc('pause_auto_send')
+    if (error) {
+      if (texte) texte.textContent = 'La pause n’a pas pu être enregistrée. Réessaie dans un instant.'
+      return
+    }
+    if (bandeau) bandeau.hidden = true
+  })
+
+  bandeauAuto().catch(() => {
+    // Le bandeau est un raccourci : son absence ne bloque aucune page.
+  })
+
+  document.getElementById('deconnexion-globale')?.addEventListener('click', async (evenement) => {
+    if (!client) return
+    const bouton = evenement.currentTarget as HTMLButtonElement
+    bouton.disabled = true
+    await client.auth.signOut()
+    window.location.assign('/')
+  })
+</script>
+
+<style is:global>
+  .application {
+    min-block-size: 100svh;
+    background: var(--editorial-bg);
+    color: var(--editorial-ink);
+    font-family: var(--f-editorial);
+  }
+
+  .barre-app {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--e-2) var(--e-3);
+    padding: var(--e-3) var(--marge);
+    border-block-end: var(--trait) solid var(--editorial-rule);
+  }
+
+  .barre-app__etat {
+    color: var(--editorial-accent);
+    font-family: var(--f-texte);
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Toujours accessible en haut à droite, sur chaque page de l'espace : un
+     geste, jamais caché dans les réglages. Sur téléphone, l'icône seule
+     économise la place ; le mot revient à partir de l'écran large. */
+  .barre-app__deconnexion {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0.5rem;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 20%, transparent);
+    border-radius: var(--rayon-bouton);
+    background: none;
+    color: var(--editorial-ink-2);
+    font-family: var(--f-texte);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t-reaction) var(--courbe), color var(--t-reaction) var(--courbe);
+  }
+
+  .barre-app__deconnexion svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+  }
+
+  .barre-app__deconnexion span {
+    display: none;
+  }
+
+  .barre-app__deconnexion:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .barre-app__deconnexion:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-ink) 6%, var(--editorial-paper));
+      color: var(--editorial-ink);
+    }
+  }
+
+  .barre-app__deconnexion:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  /* Le logo ne doit occuper que sa propre largeur : étiré sur la colonne, un
+     toucher dans le vide à sa droite faisait quitter l'espace candidat. */
+  .barre-app > .logo {
+    justify-self: start;
+  }
+
+  /* Sur téléphone, les cinq onglets vivent en bas de l'écran, sous le pouce,
+     comme dans une application : en haut, ils ne tenaient pas sur une ligne. */
+  .barre-app__liens {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0 var(--e-1) env(safe-area-inset-bottom);
+    border-block-start: var(--trait) solid var(--editorial-rule);
+    background: var(--editorial-paper);
+  }
+
+  /* La barre fixe ne doit masquer aucun contenu en bas de page. */
+  .application {
+    padding-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  .barre-app__liens a {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    min-block-size: 3.5rem;
+    padding-inline: 2px;
+    color: var(--editorial-ink-2);
+    font-family: var(--f-texte);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--t-reaction) var(--courbe);
+  }
+
+  .onglet__picto {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .onglet__long {
+    display: none;
+  }
+
+  /* La page où l'on est : en bleu, pictogramme plus appuyé, et un trait posé
+     sur le bord de la barre — un repère qui ne tient pas qu'à la couleur. */
+  .barre-app__liens a[aria-current='page'] {
+    color: var(--editorial-accent);
+  }
+
+  .barre-app__liens a[aria-current='page'] .onglet__picto {
+    stroke-width: 2.2;
+  }
+
+  .barre-app__liens a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    inset-block-start: -1px;
+    inset-inline: 22%;
+    block-size: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--editorial-accent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .barre-app__liens a:not([aria-current='page']):hover {
+      color: var(--editorial-ink);
+    }
+  }
+
+  .barre-app__liens a:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: -3px;
+  }
+
+  /* Sur écran large, les onglets remontent dans l'en-tête, en ligne. */
+  @media (min-width: 48rem) {
+    .application {
+      padding-block-end: 0;
+    }
+
+    .barre-app {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+
+    .barre-app__etat {
+      order: 3;
+    }
+
+    .barre-app__deconnexion {
+      order: 4;
+      padding: 0.5rem var(--e-4);
+    }
+
+    .barre-app__deconnexion span {
+      display: inline;
+    }
+
+    .barre-app__liens {
+      order: 2;
+      position: static;
+      justify-self: center;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--e-1);
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+
+    .barre-app__liens a {
+      min-block-size: 44px;
+      padding-inline: var(--e-4);
+      border-radius: var(--rayon-bouton);
+      font-size: 0.9375rem;
+    }
+
+    .onglet__picto,
+    .onglet__court {
+      display: none;
+    }
+
+    .onglet__long {
+      display: inline;
+    }
+
+    .barre-app__liens a[aria-current='page'] {
+      background: color-mix(in srgb, var(--editorial-accent) 12%, var(--editorial-paper));
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.3em;
+    }
+
+    .barre-app__liens a[aria-current='page']::before {
+      content: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .barre-app__liens a:not([aria-current='page']):hover {
+        background: color-mix(in srgb, var(--editorial-ink) 6%, var(--editorial-paper));
+      }
+    }
+  }
+
+  /* Le mode automatique se voit partout : un bandeau jaune marqueur, sous
+     l'en-tête, avec la pause toujours à un geste. */
+  .bandeau-auto {
+    display: grid;
+    gap: var(--e-2);
+    padding: var(--e-3) var(--marge);
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+  }
+
+  .bandeau-auto[hidden],
+  .bandeau-auto [hidden] {
+    display: none;
+  }
+
+  .bandeau-auto p {
+    font-weight: 600;
+  }
+
+  .bandeau-auto__lot summary {
+    min-block-size: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .bandeau-auto__lot ul {
+    display: grid;
+    gap: 2px;
+    padding-inline-start: var(--e-4);
+    list-style: disc;
+  }
+
+  .bandeau-auto__actions {
+    display: flex;
+    gap: var(--e-2);
+  }
+
+  .bandeau-auto__actions button {
+    min-block-size: 44px;
+    padding-inline: var(--e-4);
+    border: var(--trait) solid var(--editorial-ink);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .bandeau-auto__actions button:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 2px;
+  }
+
+  @media (min-width: 48rem) {
+    .bandeau-auto {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+
+    .bandeau-auto__lot {
+      grid-column: 1;
+    }
+
+    .bandeau-auto__actions {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .barre-app__liens a {
+      transition: none;
+    }
+  }
+</style>

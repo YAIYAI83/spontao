@@ -1,0 +1,20 @@
+[functions.gmail-oauth-callback]
+verify_jwt = false
+
+[functions.delivery-worker]
+verify_jwt = false
+
+# Appelé par pg_cron (041) avec le secret Vault du travailleur ; douze mois
+# sans activité par défaut (_shared/conservation.mjs).
+[functions.cv-purge-worker]
+verify_jwt = false
+
+# Stripe n'envoie pas de JWT Supabase : le corps brut et la signature du
+# webhook sont vérifiés par la fonction avant tout accès à la base.
+[functions.stripe-webhook]
+verify_jwt = false
+
+# Appelé chaque minute par pg_cron (036) avec le secret Vault du travailleur
+# dans x-worker-secret, comparé par worker_secret_matches : pas de JWT.
+[functions.preparation-worker]
+verify_jwt = false

@@ -1,0 +1,28 @@
+# Hébergement Hostinger (LiteSpeed). Le site est statique : ce fichier ne fait
+# que forcer HTTPS, fermer les listes de dossiers et garder tout hors des
+# moteurs de recherche tant que l'éditeur et le juridique manquent.
+Options -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Retour de Google après l'accord Gmail. Google n'accepte, pour une application
+# validée, qu'une adresse de retour sur un domaine prouvé à nous : elle vit donc
+# ici et renvoie aussitôt, paramètres compris, vers la fonction serveur. Actif
+# seulement quand GOOGLE_REDIRECT_URI pointe sur /oauth/gmail.
+RewriteRule ^oauth/gmail/?$ https://votreprojetsupabasee.supabase.co/functions/v1/gmail-oauth-callback [R=302,L,QSA]
+
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  <FilesMatch "\.(woff2|js|css|svg|png|jpg|webp)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

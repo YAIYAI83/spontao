@@ -1,0 +1,240 @@
+/* Styles communs aux pages de l'espace candidat créées après l'accueil :
+   une colonne, des cartes arrondies sur papier, des boutons ronds bleus.
+   Les pages plus anciennes gardent leurs styles locaux. */
+
+.page-app {
+  display: grid;
+  align-content: start;
+  gap: var(--e-6);
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding: var(--e-7) var(--marge) var(--e-10);
+  font-family: var(--f-texte);
+  color: var(--editorial-ink);
+}
+
+.page-app__entete {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.page-app__entete h1 {
+  font-family: var(--f-editorial);
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  font-weight: 650;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.page-app__entete p {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--editorial-ink-2);
+  text-wrap: pretty;
+}
+
+.visuellement-cache {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.carte-app {
+  display: grid;
+  align-content: start;
+  gap: var(--e-4);
+  padding: var(--e-5) var(--e-6);
+  border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  border-radius: 1.25rem;
+  background: var(--editorial-paper);
+}
+
+.carte-app[hidden] {
+  display: none;
+}
+
+.carte-app__titre {
+  font-family: var(--f-texte);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--editorial-ink-2);
+}
+
+.carte-app__texte {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--editorial-ink-2);
+}
+
+.carte-app__texte strong {
+  color: var(--editorial-ink);
+}
+
+.etat-app {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--editorial-ink-2);
+}
+
+.etat-app:empty,
+.etat-app[hidden] {
+  display: none;
+}
+
+/* Boutons : plein bleu, contour, danger. 44 px minimum au toucher. */
+.bouton-app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-2);
+  min-block-size: 44px;
+  padding-inline: var(--e-5);
+  border: var(--trait) solid var(--editorial-accent);
+  border-radius: var(--rayon-bouton);
+  background: var(--editorial-accent);
+  color: var(--editorial-paper);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--t-reaction) var(--courbe), color var(--t-reaction) var(--courbe);
+}
+
+.bouton-app[hidden] {
+  display: none;
+}
+
+.bouton-app--contour {
+  background: transparent;
+  color: var(--editorial-accent);
+}
+
+.bouton-app--danger {
+  border-color: #b3261e;
+  background: transparent;
+  color: #b3261e;
+}
+
+.bouton-app:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bouton-app:not(:disabled):hover {
+    background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+    color: var(--editorial-paper);
+  }
+
+  .bouton-app--danger:not(:disabled):hover {
+    background: #b3261e;
+    border-color: #b3261e;
+  }
+}
+
+.bouton-app:focus-visible,
+.champ-app input:focus-visible,
+.champ-app textarea:focus-visible,
+.champ-app select:focus-visible {
+  outline: 3px solid var(--editorial-ink);
+  outline-offset: 2px;
+}
+
+.actions-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+/* Champs de formulaire. */
+.champ-app {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.champ-app > span {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.champ-app small {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--editorial-ink-2);
+}
+
+.champ-app input,
+.champ-app textarea,
+.champ-app select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding: var(--e-3) var(--e-4);
+  border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+  border-radius: 0.75rem;
+  background: var(--editorial-paper);
+  color: var(--editorial-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.champ-app textarea {
+  min-block-size: 6rem;
+  resize: vertical;
+}
+
+/* Pastille d'état d'une candidature. */
+.pastille-app {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--e-3);
+  border-radius: var(--rayon-bouton);
+  background: color-mix(in srgb, var(--editorial-ink) 8%, var(--editorial-paper));
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pastille-app--bleue {
+  background: color-mix(in srgb, var(--editorial-accent) 12%, var(--editorial-paper));
+  color: var(--editorial-accent);
+}
+
+.pastille-app--pleine {
+  background: var(--editorial-accent);
+  color: var(--editorial-paper);
+}
+
+.pastille-app--marque {
+  background: var(--editorial-mark);
+  color: var(--editorial-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bouton-app {
+    transition: none;
+  }
+}
+
+/* L'action principale d'un écran vide, sous le pouce : pleine largeur sur
+   téléphone, à sa taille naturelle ailleurs. */
+.bouton-app--large {
+  inline-size: 100%;
+  min-block-size: 52px;
+  margin-block-start: var(--e-4);
+  text-decoration: none;
+}
+
+@media (min-width: 48rem) {
+  .bouton-app--large {
+    inline-size: auto;
+  }
+}

@@ -1,0 +1,219 @@
+/* — Polices auto-hébergées, découpées au jeu de caractères français par
+     scripts/polices.mjs. Aucun appel à un domaine tiers : c'est plus rapide, et
+     ça évite de transmettre l'adresse IP du visiteur à Google. — */
+
+@font-face {
+  font-family: 'Newsreader';
+  src: url('/fonts/newsreader.woff2') format('woff2-variations');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-cond.woff2') format('woff2-variations');
+  font-weight: 500 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Repli métrique d'Archivo, pour que le titre ne se recompose pas à l'arrivée
+   de la vraie police.
+   « Arial Narrow » seul ne résout ni sur Android ni sur iOS : la chaîne commence
+   donc par Roboto Condensed, présente sur Android — le parc visé, puisque le
+   trafic vient de TikTok.
+   Mesuré au navigateur, « Tes candidatures partent toutes seules. » à 700 et
+   100 px : 1586,8 px en Archivo condensé contre 1587,4 px en Roboto Condensed,
+   soit 0,04 % d'écart. D'où size-adjust à 100 % et non 88 %, qui rendait le
+   repli 13,8 % trop étroit. Sur iOS, où la chaîne tombe sur une police non
+   condensée, l'écart horizontal subsiste — les surcharges d'ascendante et de
+   descendante empêchent au moins tout décalage vertical, qui est la part visible
+   du saut. Elles sont les hExtents mesurés du fichier livré : 878 et −210 pour
+   1000 unités. */
+@font-face {
+  font-family: 'Archivo repli';
+  src:
+    local('Roboto Condensed'),
+    local('Arial Narrow'),
+    local('Helvetica Neue'),
+    local('Arial'),
+    local('Roboto');
+  size-adjust: 100%;
+  ascent-override: 87.8%;
+  descent-override: 21%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/plex-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/plex-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/plex-mono-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* — Remise à zéro courte. Pas de bibliothèque de reset : douze lignes suffisent. — */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Aucun défilement piloté par JavaScript : le lissage reste celui du système. */
+  scroll-behavior: auto;
+}
+
+/* Les valeurs par défaut suivent la charte actuelle — papier chaud, encre,
+   titres en Newsreader. L'ancienne (fond bleu-gris, encre marine, Archivo)
+   restait ici en sous-main : chaque page la masquait, les pages légales et les
+   bandes entre sections en héritaient. */
+body {
+  margin: 0;
+  background: var(--editorial-bg);
+  color: var(--editorial-ink);
+  font-family: var(--f-texte);
+  font-size: var(--fs-corps);
+  line-height: 1.55;
+  /* Les chiffres des tarifs et quotas s'alignent en colonne. */
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--f-editorial);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  /* Aucun mot orphelin en fin de titre. */
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+a {
+  font: inherit;
+  color: inherit;
+}
+
+/* — Focus : une seule expression pour tout le site, jamais retirée. — */
+
+:focus-visible {
+  outline: 2px solid var(--editorial-accent);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* — Utilitaires. — */
+
+.lien-evitement {
+  position: absolute;
+  inset-inline-start: var(--e-4);
+  inset-block-start: var(--e-4);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  /* Cible tactile complete, meme pour un lien qui n'apparait qu'au clavier :
+     mesure, il ne faisait que 35 px. */
+  min-block-size: 44px;
+  padding: var(--e-2) var(--e-4);
+  background: var(--encre);
+  color: var(--papier);
+  font-family: var(--f-mono);
+  font-size: var(--fs-etiquette);
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform var(--t-reaction) var(--courbe);
+}
+
+.lien-evitement:focus {
+  transform: translateY(0);
+}
+
+.hors-ecran {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* — Étiquette machine à écrire : le petit détail typé de la charte. — */
+
+.etiquette {
+  font-family: var(--f-mono);
+  font-weight: 500;
+  font-size: var(--fs-etiquette);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--encre-2);
+}
+
+/* — Mouvement réduit : une variante douce, pas zéro. Le contenu reste en place,
+     les décalages d'entrée sont simplement annulés.
+
+     `animation-duration` ne suffit PAS : sur une animation attachée à
+     `animation-timeline`, la durée déclarée est ignorée — c'est la position dans
+     la fenêtre qui pilote la progression. Il faut détacher la chronologie et
+     couper l'animation elle-même, sinon tout ce qui est lié au défilement
+     continue de bouger malgré la préférence du visiteur. — */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-timeline: none !important;
+    animation-name: none !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

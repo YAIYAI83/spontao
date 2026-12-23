@@ -1,0 +1,441 @@
+---
+// Mes candidatures : toutes, en liste ou en colonnes, de la lettre relue à la
+// réponse de l'entreprise.
+//
+// L'envoi (brouillon, en file, envoyée, échouée) est lu en base. La suite
+// (réponse, entretien, acceptée, refusée) est déclarée par la personne : on ne
+// lit jamais sa boîte Gmail, elle seule sait qui a répondu. Elle l'enregistre
+// par set_application_followup, sur une candidature déjà partie seulement.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+
+const COLONNES = [
+  { id: 'brouillon', libelle: 'Brouillon' },
+  { id: 'file', libelle: 'En file d’envoi' },
+  { id: 'envoyee', libelle: 'Envoyée' },
+  { id: 'reponse', libelle: 'Réponse' },
+  { id: 'entretien', libelle: 'Entretien' },
+  { id: 'acceptee', libelle: 'Acceptée' },
+  { id: 'refusee', libelle: 'Refusée' },
+  { id: 'arretee', libelle: 'Arrêtée' },
+]
+---
+
+<Application titre="Candidatures — Spontao" description="Toutes tes candidatures et leur suite." etat="Ton espace">
+  <main class="page-app candidatures" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="page-app__entete candidatures__entete">
+      <div>
+        <h1>Mes candidatures</h1>
+        <p id="compte">{supabaseConfigured ? 'Chargement…' : 'Prototype local : aucune candidature enregistrée.'}</p>
+      </div>
+      <a class="bouton-app bouton-app--contour" id="attestation" href="/app/attestation" hidden>Mon attestation d’envois</a>
+      <div class="vue" id="vue" role="group" aria-label="Affichage" hidden>
+        <button type="button" class="vue__bouton" data-vue="liste" aria-pressed="true">Liste</button>
+        <button type="button" class="vue__bouton" data-vue="colonnes" aria-pressed="false">Colonnes</button>
+      </div>
+    </header>
+
+    <p class="etat-app" id="etat" role="status"></p>
+
+    <p class="carte-app__texte candidatures__aide" id="aide" hidden>
+      Une entreprise t’a répondu&#8239;? Indique-le sur la candidature&#160;: c’est toi qui tiens ce suivi,
+      Spontao ne lit jamais ta boîte Gmail.
+    </p>
+
+    <ul class="liste" id="liste" hidden></ul>
+
+    <div class="colonnes" id="colonnes" hidden>
+      {COLONNES.map((colonne) => (
+        <section class="colonne" data-colonne={colonne.id} aria-labelledby={`colonne-${colonne.id}`}>
+          <h2 id={`colonne-${colonne.id}`}>
+            {colonne.libelle} <span class="colonne__nombre" data-nombre={colonne.id}>0</span>
+          </h2>
+          <ul class="colonne__cartes"></ul>
+        </section>
+      ))}
+    </div>
+
+    <div class="carte-app vide" id="vide" hidden>
+      <p class="carte-app__texte">Aucune candidature pour l’instant. Garde des entreprises, trouve leur contact et prépare ta lettre&#160;: elle apparaîtra ici.</p>
+      <div class="actions-app"><a class="bouton-app" href="/app/pour-toi">Voir mes entreprises</a></div>
+    </div>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+
+  const client = getSupabaseClient()
+  const racine = document.querySelector<HTMLElement>('.candidatures')
+  const etat = document.getElementById('etat')
+  const compte = document.getElementById('compte')
+  const liste = document.getElementById('liste')
+  const colonnes = document.getElementById('colonnes')
+  const vide = document.getElementById('vide')
+  const CLE_VUE = 'spontaneo-vue-candidatures'
+
+  const LIBELLES: Record<string, string> = {
+    brouillon: 'Brouillon',
+    file: 'En file d’envoi',
+    envoyee: 'Envoyée',
+    reponse: 'Réponse',
+    entretien: 'Entretien',
+    acceptee: 'Acceptée',
+    refusee: 'Refusée',
+    arretee: 'Arrêtée',
+  }
+  const TEINTES: Record<string, string> = {
+    file: 'pastille-app--bleue',
+    envoyee: 'pastille-app--pleine',
+    reponse: 'pastille-app--marque',
+    entretien: 'pastille-app--marque',
+    acceptee: 'pastille-app--marque',
+  }
+  const SUITES = [
+    { valeur: '', libelle: 'Sans nouvelle' },
+    { valeur: 'reponse', libelle: 'Réponse reçue' },
+    { valeur: 'entretien', libelle: 'Entretien' },
+    { valeur: 'acceptee', libelle: 'Acceptée' },
+    { valeur: 'refusee', libelle: 'Refusée' },
+  ]
+
+  const un = <T,>(valeur: T | T[] | null | undefined): T | null =>
+    Array.isArray(valeur) ? valeur[0] || null : valeur || null
+
+  // Un envoi resté incertain se tranche dans la recherche : ici, il reste « en
+  // file » avec son lien, jamais présenté comme parti.
+  function colonneDe(candidature: any) {
+    if (candidature.status === 'draft') return 'brouillon'
+    if (['failed', 'cancelled'].includes(candidature.status)) return 'arretee'
+    if (candidature.status === 'sent') return candidature.suivi || 'envoyee'
+    return 'file'
+  }
+
+  function dateCourte(valeur?: string | null) {
+    const jour = valeur ? new Date(valeur) : null
+    return jour && !Number.isNaN(jour.getTime())
+      ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(jour)
+      : ''
+  }
+
+  function element<K extends keyof HTMLElementTagNameMap>(tag: K, classe: string, texte = '') {
+    const noeud = document.createElement(tag)
+    if (classe) noeud.className = classe
+    if (texte) noeud.textContent = texte
+    return noeud
+  }
+
+  function carte(candidature: any) {
+    const liaison = un<any>(candidature.search_companies)
+    const societe = un<any>(liaison?.companies)
+    const contact = un<any>(candidature.contacts)
+    const colonne = colonneDe(candidature)
+
+    const li = element('li', 'candidature')
+    li.dataset.colonne = colonne
+    const haut = element('div', 'candidature__haut')
+    const nom = element('p', 'candidature__nom', societe?.name || 'Entreprise')
+    const pastille = element('span', `pastille-app ${TEINTES[colonne] || ''}`, LIBELLES[colonne])
+    haut.append(nom, pastille)
+
+    const details = [societe?.city, contact?.email, dateCourte(candidature.sent_at || candidature.updated_at)]
+      .filter(Boolean)
+      .join(' · ')
+    li.append(haut, element('p', 'candidature__details', details))
+
+    const actions = element('div', 'candidature__actions')
+    const versRecherche = liaison?.search_id ? `/app/recherche?id=${encodeURIComponent(liaison.search_id)}` : '/app/pour-toi'
+    if (candidature.status === 'sent') {
+      const champ = element('label', 'candidature__suite')
+      champ.append(element('span', 'visuellement-cache', `Suite de la candidature à ${societe?.name || 'cette entreprise'}`))
+      const choix = document.createElement('select')
+      for (const suite of SUITES) {
+        const option = document.createElement('option')
+        option.value = suite.valeur
+        option.textContent = suite.libelle
+        option.selected = (candidature.suivi || '') === suite.valeur
+        choix.append(option)
+      }
+      choix.addEventListener('change', () => enregistrerSuite(candidature.id, choix))
+      champ.append(choix)
+      actions.append(champ)
+    } else {
+      const lien = element('a', 'bouton-app bouton-app--contour', candidature.status === 'draft' ? 'Relire la lettre' : 'Voir')
+      ;(lien as HTMLAnchorElement).href = versRecherche
+      actions.append(lien)
+    }
+    li.append(actions)
+    return li
+  }
+
+  async function enregistrerSuite(id: string, choix: HTMLSelectElement) {
+    if (!client) return
+    choix.disabled = true
+    if (etat) etat.textContent = 'Enregistrement…'
+    const { error } = await client.rpc('set_application_followup', {
+      _application_id: id,
+      _suivi: choix.value || null,
+    })
+    choix.disabled = false
+    if (error) {
+      if (etat) etat.textContent = 'Le suivi n’a pas pu être enregistré. Réessaie dans un instant.'
+      return
+    }
+    if (etat) etat.textContent = 'Suivi enregistré.'
+    await charger()
+  }
+
+  function afficherVue(vue: string) {
+    for (const bouton of document.querySelectorAll<HTMLButtonElement>('.vue__bouton')) {
+      bouton.setAttribute('aria-pressed', String(bouton.dataset.vue === vue))
+    }
+    const aDesLignes = Boolean(liste?.childElementCount)
+    if (liste) liste.hidden = vue !== 'liste' || !aDesLignes
+    if (colonnes) colonnes.hidden = vue !== 'colonnes' || !aDesLignes
+  }
+
+  function vueRetenue() {
+    try {
+      return localStorage.getItem(CLE_VUE) === 'colonnes' ? 'colonnes' : 'liste'
+    } catch {
+      return 'liste'
+    }
+  }
+
+  for (const bouton of document.querySelectorAll<HTMLButtonElement>('.vue__bouton')) {
+    bouton.addEventListener('click', () => {
+      const vue = bouton.dataset.vue || 'liste'
+      try {
+        localStorage.setItem(CLE_VUE, vue)
+      } catch {
+        // Stockage indisponible : la vue vaut pour cette visite seulement.
+      }
+      afficherVue(vue)
+    })
+  }
+
+  async function charger() {
+    if (!client) return
+    const { data: userData, error: erreurCompte } = await client.auth.getUser()
+    if (erreurCompte && erreurCompte.name !== 'AuthSessionMissingError') {
+      if (compte) compte.textContent = 'Tes candidatures n’ont pas pu être chargées.'
+      return
+    }
+    if (!userData?.user) {
+      if (compte) compte.innerHTML = 'Connecte-toi pour voir tes candidatures.<br><a class="bouton-app bouton-app--large" href="/connexion">Me connecter</a>'
+      return
+    }
+
+    const { data, error } = await client
+      .from('applications')
+      .select('id,status,suivi,sent_at,updated_at,search_companies(search_id,companies(name,city)),contacts(email)')
+      .order('updated_at', { ascending: false })
+    if (error) {
+      if (compte) compte.textContent = 'Tes candidatures n’ont pas pu être chargées. Recharge la page.'
+      return
+    }
+
+    const candidatures = (data || []) as any[]
+    const envoyees = candidatures.filter((c) => c.status === 'sent').length
+    if (compte) {
+      compte.textContent = candidatures.length
+        ? `${candidatures.length} candidature${candidatures.length > 1 ? 's' : ''}, dont ${envoyees} envoyée${envoyees > 1 ? 's' : ''}.`
+        : 'Tes candidatures apparaîtront ici.'
+    }
+
+    liste?.replaceChildren(...candidatures.map(carte))
+    for (const colonne of document.querySelectorAll<HTMLElement>('.colonne')) {
+      const id = colonne.dataset.colonne || ''
+      const dans = candidatures.filter((c) => colonneDe(c) === id)
+      colonne.querySelector('.colonne__cartes')?.replaceChildren(...dans.map(carte))
+      const nombre = colonne.querySelector<HTMLElement>('.colonne__nombre')
+      if (nombre) nombre.textContent = String(dans.length)
+    }
+    if (vide) vide.hidden = candidatures.length > 0
+    const attestation = document.getElementById('attestation')
+    if (attestation) attestation.hidden = envoyees === 0
+    // Sans candidature, ni bascule d'affichage ni aide au suivi : rien à suivre.
+    for (const id of ['vue', 'aide']) {
+      const bloc = document.getElementById(id)
+      if (bloc) bloc.hidden = candidatures.length === 0
+    }
+    afficherVue(vueRetenue())
+  }
+
+  if (racine?.dataset.configure === 'true') {
+    charger().catch(() => {
+      if (compte) compte.textContent = 'Tes candidatures n’ont pas pu être chargées. Recharge la page.'
+    })
+  }
+</script>
+
+<style>
+  .candidatures {
+    max-inline-size: 72rem;
+  }
+
+  .candidatures__entete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--e-4);
+  }
+
+  .candidatures__entete > div:first-child {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .candidatures__entete a {
+    color: var(--editorial-accent);
+    font-weight: 600;
+  }
+
+  .vue {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 7%, var(--editorial-paper));
+  }
+
+  .vue__bouton {
+    min-block-size: 40px;
+    padding-inline: var(--e-4);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: transparent;
+    color: var(--editorial-ink-2);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .vue__bouton[aria-pressed='true'] {
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+  }
+
+  .vue__bouton:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  .candidatures__aide {
+    max-inline-size: 42rem;
+  }
+
+  .liste,
+  .colonne__cartes {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  #attestation[hidden],
+  .vue[hidden],
+  .candidatures__aide[hidden],
+  .liste[hidden],
+  .colonnes[hidden],
+  .vide[hidden] {
+    display: none;
+  }
+
+  /* Les cartes sont créées par le script : :global() pour que la portée
+     d'Astro les atteigne. */
+  .candidatures :global(.candidature) {
+    display: grid;
+    gap: var(--e-2);
+    padding: var(--e-4) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1rem;
+    background: var(--editorial-paper);
+  }
+
+  .candidatures :global(.candidature__haut) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-2);
+  }
+
+  .candidatures :global(.candidature__nom) {
+    min-inline-size: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  .candidatures :global(.candidature__details) {
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    color: var(--editorial-ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .candidatures :global(.candidature__details:empty) {
+    display: none;
+  }
+
+  .candidatures :global(.candidature__actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+  }
+
+  .candidatures :global(.candidature__suite select) {
+    min-block-size: 44px;
+    padding-inline: var(--e-3);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-size: 1rem;
+  }
+
+  .candidatures :global(.candidature__suite select:focus-visible) {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  /* Colonnes : empilées sur téléphone, côte à côte au-delà, avec un
+     défilement propre au tableau — jamais celui de la page. */
+  .colonnes {
+    display: grid;
+    gap: var(--e-5);
+  }
+
+  .colonne {
+    display: grid;
+    align-content: start;
+    gap: var(--e-3);
+  }
+
+  .colonne h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--e-2);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .colonne__nombre {
+    padding: 0 var(--e-2);
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 8%, var(--editorial-paper));
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (min-width: 56rem) {
+    .colonnes {
+      grid-auto-flow: column;
+      grid-auto-columns: 16rem;
+      overflow-x: auto;
+      padding-block-end: var(--e-3);
+    }
+  }
+</style>

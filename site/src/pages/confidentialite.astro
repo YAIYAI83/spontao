@@ -1,0 +1,256 @@
+---
+// GABARIT. Ce texte décrit un traitement de données que PERSONNE n'a encore
+// décrit : la finalité, la base légale, les destinataires et les durées de
+// conservation sont marqués [À CONFIRMER] et NON devinés. Une politique de
+// confidentialité inventée est une faute lourde, pas un raccourci de rédaction :
+// elle engage juridiquement l'éditeur sur des pratiques qui ne sont pas les
+// siennes.
+//
+// Ce que le brief établit et qui peut donc être écrit : Spontao reçoit un CV,
+// trouve des entreprises et leur adresse, écrit des lettres, et envoie les
+// candidatures DEPUIS LA BOÎTE MAIL du candidat. Tout le reste est inconnu.
+//
+// La section sur les dirigeants et la vérification des adresses décrit le
+// code, pas une intention : _shared/cascade-adresses.mjs (ordre des étapes),
+// deduction-adresses.mjs (noms du registre, en mémoire), recherche-web.mjs
+// (ce qui part chez le moteur, rien pour un entrepreneur individuel) et
+// vps/verificateur-smtp (aucun DATA, aucune adresse dans le journal). Aucun
+// moteur n'était choisi au 01/10 ; Parallel est actif depuis le 02/10. En changer
+// ou en ajouter un (RECHERCHE_WEB_FOURNISSEURS) oblige à changer ce texte.
+//
+// Durées : supabase/functions/_shared/conservation.mjs et la migration 041, un
+// test les compare à cette page. Trente jours : supabase/scripts/sauvegarder.mjs.
+// Textes proposés le 22/12, pas encore relus par un juriste.
+import Texte from '../layouts/Texte.astro'
+---
+
+<Texte
+  titre="Confidentialité"
+  description="Comment Spontao traite ton CV et tes données."
+  mention="Version de travail · à relire avant l’ouverture"
+>
+  <p>
+    Cette page dit ce que devient ton CV et ce que nous faisons de tes données.
+  </p>
+
+  <h2>Qui est responsable du traitement</h2>
+  <dl>
+    <dt>Responsable</dt>
+    <dd>[Nom de l’éditeur], [Adresse de l’éditeur], France</dd>
+    <dt>Contact</dt>
+    <dd><a href="mailto:contact@spontao.example">contact@spontao.example</a></dd>
+    <dt>Délégué à la protection des données</dt>
+    <dd>Aucun n’est désigné&#160;: écris directement au contact ci-dessus.</dd>
+  </dl>
+
+  <h2>Ce que nous collectons, et pourquoi</h2>
+  <p>
+    Pour faire ce que le service annonce — trouver des entreprises, écrire une
+    lettre pour chacune et envoyer les candidatures depuis ta propre boîte
+    mail&#160;— nous avons besoin de&#160;:
+  </p>
+  <ul>
+    <li>
+      ton CV, et ce que tu dis chercher&#160;: notre serveur lit ton CV pour
+      en écrire tes lettres, sans garder de copie du texte lu à part. Une
+      intelligence artificielle peut les rédiger (voir plus bas)&#160;;
+    </li>
+    <li>ton adresse de messagerie, et l’autorisation d’envoyer depuis elle&#160;;</li>
+    <li>la liste des entreprises contactées et la date de chaque envoi.</li>
+    <li>les adresses professionnelles des contacts trouvés, parfois nominatives, et leur provenance.</li>
+  </ul>
+  <dl>
+    <dt>Base légale</dt>
+    <dd>
+      L’exécution du contrat (article 6.1.b du RGPD) pour ton compte, ton CV,
+      ta recherche, tes lettres et tes envois&#160;: sans eux, le service ne peut
+      pas être rendu. L’obligation légale (6.1.c) pour les pièces comptables de
+      tes achats. Notre intérêt légitime (6.1.f) pour la sécurité du service et
+      les codes d’erreur des envois.
+    </dd>
+    <dt>Contacts professionnels nominatifs</dt>
+    <dd>Voir <a href="#dirigeants">les adresses des entreprises et leurs dirigeants</a>, plus bas.</dd>
+    <dt>Accès à ta boîte mail</dt>
+    <dd>
+      Par l’autorisation officielle de Google (OAuth), Spontao demande trois
+      permissions&#160;: ton identité (<code>openid</code>), ton adresse Gmail
+      (<code>email</code>) et l’envoi de messages en ton nom
+      (<code>gmail.send</code>). Aucune permission de lecture n’est demandée&#160;:
+      Spontao ne voit ni tes messages, ni tes contacts, ni tes réponses. Il
+      n’envoie que les candidatures que tu as validées, dans la limite du plafond
+      quotidien. Le jeton d’autorisation est conservé chiffré côté serveur, jamais
+      dans ton navigateur&#160;; il est révoqué auprès de Google et effacé quand tu
+      déconnectes Gmail dans Réglages ou supprimes ton compte. Tu peux aussi le
+      retirer depuis <a href="https://myaccount.google.com/connections">ton compte Google</a>.
+    </dd>
+  </dl>
+
+  <h3>Données Google</h3>
+  <p>
+    L’utilisation et le transfert à toute autre application des informations
+    reçues des API Google par Spontao respectent les
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">règles
+    relatives aux données utilisateur des services d’API Google</a>, y compris les
+    exigences d’utilisation limitée (<span lang="en">Limited Use</span>). Ces
+    informations — ton adresse Gmail et l’autorisation d’envoyer — servent
+    uniquement à envoyer tes candidatures&#160;; elles ne sont ni vendues, ni
+    utilisées pour de la publicité, ni pour entraîner un modèle d’intelligence
+    artificielle, et personne ne les lit, sauf à ta demande pour t’aider ou si la
+    loi l’exige.
+  </p>
+
+  <h2 id="dirigeants">Les adresses des entreprises et leurs dirigeants</h2>
+  <p>
+    Pour écrire à une entreprise, Spontao cherche d’abord l’adresse qu’elle
+    publie sur son site officiel. À défaut, il peut en déduire une à partir de
+    son domaine officiel&#160;: une boîte comme recrutement@ ou contact@, ou
+    l’adresse d’un dirigeant.
+  </p>
+  <p>
+    Les noms et qualités des dirigeants viennent du Registre national des
+    entreprises (RNE), tel que le diffuse l’API publique Recherche d’entreprises
+    de l’État. Ils servent, en mémoire et le temps de la recherche seulement, à
+    écrire les adresses probables du domaine (prenom.nom@…). Une adresse ainsi
+    déduite n’est conservée que si le serveur de messagerie de l’entreprise
+    confirme qu’elle existe et qu’elle est retenue comme contact&#160;; elle est
+    alors enregistrée avec le nom et la qualité du dirigeant, tels qu’ils
+    figurent au registre. Les autres adresses déduites ne sont conservées nulle
+    part.
+  </p>
+  <p>
+    Cette vérification se fait depuis un serveur que nous louons chez
+    Hostinger (un serveur privé virtuel)&#160;: il demande au serveur de
+    messagerie de l’entreprise si la boîte existe, sans envoyer aucun message.
+    La même vérification sert, quand ce serveur le permet, à écarter une
+    adresse publiée qui n’existe plus. Rien sur toi ne lui est transmis&#160;:
+    seulement le domaine de l’entreprise et les adresses à vérifier. Son journal
+    ne garde aucune adresse, seulement le domaine interrogé et des comptes.
+  </p>
+  <dl>
+    <dt>Base légale</dt>
+    <dd>
+      L’intérêt légitime (article 6.1.f du RGPD)&#160;: permettre à une personne
+      de présenter sa candidature au bon interlocuteur. Nous le limitons à des
+      coordonnées professionnelles, à un usage, la candidature, et à un droit
+      d’opposition sans condition.
+    </dd>
+    <dt>Information des personnes concernées</dt>
+    <dd>
+      Cette page, publique, dit d’où viennent les adresses et comment s’y
+      opposer. La page <a href="/robot">robot</a> explique comment exclure tout
+      un domaine.
+    </dd>
+    <dt>Durée de conservation</dt>
+    <dd>
+      Le contact reste dans le dossier du candidat qui l’a trouvé, jusqu’à la
+      suppression de son compte. En cas d’opposition, il est effacé.
+    </dd>
+  </dl>
+  <p>
+    Les personnes concernées peuvent exercer les droits décrits plus bas, dont
+    celui de s’opposer à ce traitement, en écrivant à
+    <a href="mailto:contact@spontao.example">contact@spontao.example</a>.
+  </p>
+
+  <h2>Combien de temps nous les gardons</h2>
+  <dl>
+    <dt>CV</dt>
+    <dd>
+      Jusqu’à ce que tu supprimes ton compte, et au plus douze mois sans aucune
+      activité de ta part&#160;: le fichier est alors effacé automatiquement. Il
+      est gardé tant qu’une formule payée ou un envoi est en cours.
+    </dd>
+    <dt>Profil et recherches</dt>
+    <dd>Jusqu’à la suppression de ton compte, que tu fais seul dans <a href="/app/donnees">Mes données</a>.</dd>
+    <dt>Historique des envois</dt>
+    <dd>
+      Jusqu’à la suppression de ton compte. Les codes d’erreur techniques d’un
+      envoi terminé sont effacés après 90 jours.
+    </dd>
+    <dt>Après la fermeture du compte</dt>
+    <dd>
+      Tes données sont effacées aussitôt. Une sauvegarde chiffrée peut encore les
+      contenir trente jours au plus. Les pièces comptables d’un achat sont
+      gardées dix ans, comme la loi l’impose (article L.&#160;123-22 du code de
+      commerce).
+    </dd>
+  </dl>
+
+  <h2>À qui elles sont transmises</h2>
+  <dl>
+    <dt>Sous-traitants</dt>
+    <dd>
+      <strong>Supabase</strong> héberge ton compte, ton CV et tes recherches, en
+      Irlande (Union européenne). <strong>Hostinger</strong> (Chypre) héberge ce
+      site. <strong>Stripe</strong> traite les paiements&#160;; il reçoit ton
+      adresse mail et la formule choisie, jamais ton CV. <strong>Google</strong>
+      envoie tes candidatures depuis ton propre Gmail. Aucun service d’analyse
+      n’est utilisé.
+    </dd>
+    <dt>Vérification des adresses</dt>
+    <dd>
+      Hostinger, qui nous loue le serveur privé virtuel décrit plus haut.
+      L’adresse réseau de ce serveur est enregistrée en France.
+    </dd>
+    <dt>Recherche du site d’une entreprise</dt>
+    <dd>
+      Quand le site officiel d’une entreprise reste introuvable, un moteur de
+      recherche web, Parallel (Parallel Web Systems, États-Unis), peut recevoir le nom
+      de l’entreprise, sa ville et son numéro SIREN. Il ne reçoit jamais tes
+      données, ni le nom d’un entrepreneur individuel&#160;: pour une entreprise
+      individuelle, cette étape n’a pas lieu. Ses résultats ne sont pas
+      conservés&#160;: seul est gardé le site que notre robot a ensuite relu et
+      prouvé.
+    </dd>
+    <dt>Rédaction des lettres par une IA</dt>
+    <dd>
+      <strong>DeepSeek</strong> (Hangzhou DeepSeek Artificial Intelligence Co.,
+      Ltd., Chine) peut rédiger l’objet et le texte de ta lettre. Il reçoit alors
+      les expériences, la formation, les compétences et les langues de ton CV, ton
+      métier visé, ton type de contrat, ta disponibilité et l’activité de
+      l’entreprise. Notre serveur retire avant l’envoi ton nom, tes coordonnées,
+      tes loisirs et tes références&#160;; ce tri est automatique et peut laisser
+      passer un détail, et un parcours précis peut suffire à te reconnaître.
+      L’IA peut se tromper&#160;: relis toujours ta lettre. Pour que ton CV ne lui
+      soit pas transmis, écris-nous à l’adresse indiquée plus haut.
+    </dd>
+    <dt>Transferts hors de l’Union européenne</dt>
+    <dd>
+      DeepSeek traite et garde en Chine ce qu’il reçoit. La Commission européenne
+      n’a pas reconnu à ce pays une protection équivalente à celle de l’Europe, et
+      DeepSeek n’annonce pas de durée fixe de conservation&#160;: voir <a
+      href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html">sa
+      politique</a>. Ton CV et ton compte restent stockés dans l’Union européenne. Supabase, dont
+      des équipes sont hors d’Europe, encadre ses éventuels accès par les
+      <a href="https://supabase.com/legal/dpa">clauses contractuelles types</a>
+      de la Commission européenne. Google et Stripe peuvent aussi traiter des
+      données aux États-Unis, selon leurs propres engagements. Parallel ne reçoit
+      aucune donnée sur toi.
+    </dd>
+  </dl>
+  <p>
+    Ce que nous pouvons affirmer dès maintenant&#160;: ton CV n’est ni vendu, ni
+    loué, ni cédé à des tiers pour leur propre usage.
+  </p>
+
+  <h2>Tes droits</h2>
+  <p>
+    Tu disposes d’un droit d’accès, de rectification, d’effacement, de limitation,
+    d’opposition et de portabilité sur tes données, ainsi que du droit de retirer
+    ton consentement à tout moment. Écris à
+    <a href="mailto:contact@spontao.example">contact@spontao.example</a>&#160;; nous répondons dans le
+    délai d’un mois prévu par le règlement.
+  </p>
+  <p>
+    Si la réponse ne te satisfait pas, tu peux saisir la Commission nationale de
+    l’informatique et des libertés (CNIL), 3 place de Fontenoy, 75007 Paris, ou
+    déposer une plainte sur <a href="https://www.cnil.fr">cnil.fr</a>.
+  </p>
+
+  <h2>Mesure d’audience et publicité</h2>
+  <p>
+    Aucun traceur publicitaire ni outil de mesure n’est chargé avant ton
+    consentement, et refuser est aussi simple qu’accepter. Le détail est sur la
+    page <a href="/cookies">cookies</a>.
+  </p>
+</Texte>

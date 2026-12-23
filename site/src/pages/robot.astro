@@ -1,0 +1,173 @@
+---
+// Page d'identité du robot, citée dans son en-tête User-Agent. Elle décrit ce
+// que font supabase/functions/_shared/lecture-web.mjs (lecture des pages),
+// deduction-adresses.mjs et verification-smtp.mjs (adresses probables) : si
+// le comportement change là-bas, cette page change avec lui. La section sur
+// le serveur de messagerie décrit vps/verificateur-smtp (smtp.mjs, limiteur.mjs,
+// serveur.mjs) : IP, nom HELO, écart de 30 s entre deux sessions quel que soit
+// le domaine, 300 par 24 h, jamais DATA ni BDAT. L'exclusion par courrier est
+// la variable ADRESSES_DOMAINES_EXCLUS des fonctions Supabase (modifiable sans
+// redéploiement) : cascade-adresses.mjs la passe au lecteur v2
+// (`domainesExclus`), refuse toute requête vers ces domaines quel que soit le
+// lecteur (v1, pages citées par l'IA), ne les soumet jamais au vérificateur
+// SMTP, n'y déduit rien et ne rend plus une adresse déduite déjà connue ;
+// Hunter ne les interroge pas non plus. Le vérificateur du VPS n'a pas sa
+// propre liste : il n'est appelé que par cette cascade. Elle s'adresse aux
+// entreprises et à leurs webmestres, d'où le vouvoiement.
+import Texte from '../layouts/Texte.astro'
+
+const agent = 'Mozilla/5.0 (compatible; SpontaoBot/1.0; +https://spontao.example/robot/)'
+---
+
+<Texte
+  titre="Notre robot, SpontaoBot"
+  description="Ce que lit le robot de Spontao, comment il vérifie une adresse auprès de votre serveur de messagerie et comment l’exclure."
+>
+  <p>
+    Spontao aide des personnes qui cherchent un stage, une alternance ou un
+    premier emploi à écrire directement aux entreprises. Pour savoir à quelle
+    adresse une entreprise dit recevoir les candidatures, notre robot lit
+    quelques pages publiques de son site&#160;: contact, mentions légales,
+    recrutement.
+  </p>
+
+  <h2>Ce qu’il lit, et ce qu’il ne fait pas</h2>
+  <ul>
+    <li>
+      Il ne lit que des pages publiques, celles qu’un visiteur voit sans se
+      connecter.
+    </li>
+    <li>Il relève l’adresse que l’entreprise publie elle-même sur son site.</li>
+    <li>Il ne remplit aucun formulaire et ne crée aucun compte.</li>
+    <li>
+      S’il est refusé — erreur 403 ou 429, page de vérification, captcha —, il
+      cesse aussitôt de lire ce site pour la recherche en cours et ne réessaie
+      pas. Il ne contourne aucune protection. Une recherche ultérieure peut
+      revenir&#160;: pour l’arrêter durablement, utilisez
+      <code>robots.txt</code> ou écrivez-nous.
+    </li>
+  </ul>
+
+  <h2>Quand aucune adresse n’est publiée</h2>
+  <p>
+    Si le site n’affiche aucune adresse utile, Spontao peut proposer à la
+    personne qui cherche un poste des adresses probables&#160;: une boîte de
+    fonction (recrutement@, rh@, contact@) ou l’adresse d’un dirigeant inscrit
+    au Registre national des entreprises, écrite selon le modèle employé par le
+    domaine. Elles ne sont jamais présentées comme publiées par l’entreprise.
+  </p>
+  <p>
+    Une adresse déduite n’est gardée que si votre serveur de messagerie
+    confirme qu’elle existe, et seulement s’il n’accepte pas n’importe quelle
+    adresse. Sinon, elle n’est ni montrée, ni utilisée, ni conservée. Les
+    personnes concernées trouveront leurs droits dans la
+    <a href="/confidentialite#dirigeants">politique de confidentialité</a>.
+  </p>
+
+  <h2>La vérification auprès de votre serveur de messagerie</h2>
+  <p>
+    Pour savoir si une adresse existe, qu’elle soit publiée sur votre site ou
+    déduite, nous la soumettons au serveur de messagerie de votre domaine, qui
+    dit s’il accepterait un message pour elle. Aucun message n’est envoyé.
+  </p>
+  <dl>
+    <dt>D’où</dt>
+    <dd>
+      D’un serveur que nous louons chez Hostinger&#160;: adresse IP
+      <code>192.0.2.10</code>, nom <code>verif.spontao.example</code>,
+      annoncé tel quel à votre serveur.
+    </dd>
+    <dt>Ce qu’il dit</dt>
+    <dd>
+      <code>EHLO</code>, <code>STARTTLS</code> si votre serveur le propose,
+      <code>MAIL FROM:&lt;&gt;</code> (expéditeur vide), un
+      <code>RCPT TO</code> pour une adresse tirée au hasard puis pour chaque
+      adresse à vérifier, quatre au plus, enfin <code>RSET</code> et
+      <code>QUIT</code>. L’adresse tirée au hasard sert à reconnaître un
+      serveur qui accepte tout&#160;: son accord ne prouve alors rien.
+    </dd>
+    <dt>Ce qu’il ne fait jamais</dt>
+    <dd>
+      Il n’envoie jamais <code>DATA</code> ni <code>BDAT</code>&#160;: aucun
+      message n’est transmis. Il n’utilise ni <code>VRFY</code> ni
+      <code>EXPN</code>. Il ne réessaie pas après un refus temporaire et ne
+      change ni d’adresse IP ni de nom. Si votre serveur le refuse comme
+      indésirable, il clôt la session.
+    </dd>
+    <dt>À quel rythme</dt>
+    <dd>
+      Une vérification toutes les 30&#160;secondes au plus, tous domaines
+      confondus, et 300 au plus par 24&#160;heures. Après un serveur resté
+      muet, il s’interrompt deux minutes.
+    </dd>
+    <dt>Ce qu’il garde</dt>
+    <dd>
+      Aucune adresse&#160;: son journal ne note que le domaine, le nombre
+      d’adresses et le décompte des réponses. Rien sur la personne qui cherche
+      un poste n’est transmis à votre serveur.
+    </dd>
+  </dl>
+  <p>
+    Cette vérification ne lit aucune page de votre site&#160;:
+    <code>robots.txt</code> ne s’y applique pas. Pour que votre serveur ne soit
+    plus interrogé, écrivez-nous (voir «&#160;Être exclu&#160;», plus bas).
+  </p>
+
+  <h2>Comment il se présente</h2>
+  <p>Chacune de ses requêtes porte cet en-tête&#160;:</p>
+  <pre><code>User-Agent: {agent}</code></pre>
+
+  <h2>Il respecte robots.txt</h2>
+  <p>
+    Avant de lire une page, il lit le fichier <code>robots.txt</code> du site
+    et applique le groupe <code>SpontaoBot</code>, ou à défaut le groupe
+    <code>*</code>. Pour qu’il ne lise plus rien sur votre site&#160;:
+  </p>
+  <pre><code>User-agent: SpontaoBot
+Disallow: /</code></pre>
+  <p>
+    Il suit aussi <code>Crawl-delay</code>, jusqu’à deux secondes entre deux
+    pages. Si vous demandez plus de cinq secondes, il se limite à trois pages
+    à chaque recherche. Si votre serveur lui refuse <code>robots.txt</code>
+    lui-même (erreur 403), il n’insiste pas et ne lit aucune page.
+  </p>
+
+  <h2>Peu de requêtes, lentement</h2>
+  <p>
+    Il lit peu de pages par site, l’une après l’autre, avec une pause entre
+    deux requêtes au même serveur. Il ne suit pas les liens au hasard&#160;: il
+    va seulement là où une adresse de contact a des chances d’être écrite.
+  </p>
+
+  <h2>Être exclu</h2>
+  <p>
+    La règle <code>robots.txt</code> ci-dessus suffit pour la lecture des
+    pages et s’applique d’elle-même. Elle ne couvre pas la vérification
+    auprès de votre serveur de messagerie, qui ne lit aucune page. Pour l’une
+    comme pour l’autre, vous pouvez nous écrire à
+    <a href="mailto:contact@spontao.example">contact@spontao.example</a> en
+    indiquant votre nom de domaine&#160;: nous l’ajoutons, à la main, à la
+    liste des domaines exclus. Le robot ne lit plus alors aucune page de ce
+    domaine ni de ses sous-domaines, votre serveur de messagerie n’est plus
+    interrogé, et aucune adresse probable n’y est proposée.
+  </p>
+</Texte>
+
+<style>
+  /* L'en-tête et la règle se recopient tels quels : machine à écrire, retour
+     à la ligne permis pour ne jamais déborder sur mobile. */
+  pre {
+    margin-block-end: var(--e-5);
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: var(--rayon);
+    background: var(--editorial-paper);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  code {
+    font-family: var(--f-mono);
+    font-size: 0.9em;
+  }
+</style>

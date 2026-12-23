@@ -1,0 +1,461 @@
+---
+// Espace candidat — tes données.
+//
+// Deux droits, deux boutons : sortir ses données et les effacer. Ils appellent
+// export_my_data() et delete_my_account(), qui ne lisent que auth.uid().
+// Les fichiers CV sont retirés par l'API Storage AVANT l'effacement SQL.
+//
+// Les durées sont celles de /confidentialite et de _shared/conservation.mjs.
+import Application from '../../layouts/Application.astro'
+
+const espaceDisponible = Boolean(
+  import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+)
+const MOT_DE_CONFIRMATION = 'SUPPRIMER'
+---
+
+<Application
+  titre="Tes données — Spontao"
+  description="Télécharge tout ce que Spontao détient sur toi, ou supprime ton compte."
+  etat="Tes données"
+>
+  <main class="donnees" id="contenu" tabindex="-1">
+    <header class="donnees__entete">
+      <h1>Tout sortir, ou tout effacer.</h1>
+      <p>
+        Ton CV, tes critères, les entreprises, tes messages et ce qui est parti&#160;:
+        tout est à toi. Récupère une copie, ou supprime tout.
+      </p>
+    </header>
+
+    <section class="donnees__carte" aria-labelledby="export-titre">
+      <h2 id="export-titre">Récupérer une copie</h2>
+      <p>
+        Un fichier avec ton profil, tes recherches, chaque entreprise et sa
+        source, les adresses trouvées, tes brouillons, tes lots et l’historique
+        des envois.
+      </p>
+      <p class="note">
+        Le jeton qui autorise l’envoi depuis ton Gmail n’y figure jamais&#160;:
+        seules l’adresse connectée et la permission accordée apparaissent. Ton
+        CV y est listé par son nom&#160;; le fichier lui-même se télécharge
+        depuis ton dossier.
+      </p>
+      <button type="button" id="export-bouton" class="bouton-rond" disabled={!espaceDisponible}>
+        Télécharger mes données
+      </button>
+      <p id="export-etat" class="etat" role="status" aria-live="polite">
+        {espaceDisponible
+          ? 'Rien ne part vers un tiers : le fichier est fabriqué dans ton navigateur.'
+          : 'L’espace n’est pas encore relié au stockage. Aucune donnée n’existe à exporter depuis ce prototype.'}
+      </p>
+    </section>
+
+    <section class="donnees__carte donnees__carte--danger" aria-labelledby="suppression-titre">
+      <h2 id="suppression-titre">Supprimer mon compte</h2>
+      <p>Une fois la suppression confirmée, ce qui est retiré de ton espace actif&#160;:</p>
+      <ul>
+        <li>ton compte et ton adresse de connexion&#160;;</li>
+        <li>ton CV, le fichier lui-même dans le stockage privé&#160;;</li>
+        <li>ton profil, tes critères et toutes tes recherches&#160;;</li>
+        <li>les entreprises retenues ou écartées, et les contacts trouvés&#160;;</li>
+        <li>tes brouillons, tes lots et l’historique de tes envois&#160;;</li>
+        <li>l’autorisation d’envoyer depuis ton Gmail, et le jeton qui la porte.</li>
+      </ul>
+
+      <p class="note">
+        Ce qui reste&#160;: les fiches d’entreprises, qui viennent du registre
+        public de l’État et ne contiennent rien sur toi, et les messages déjà
+        partis, chez leurs destinataires. Les pièces
+        comptables d’un achat sont gardées dix ans, comme la loi l’impose. Une
+        sauvegarde chiffrée peut encore contenir tes données trente jours au plus.
+      </p>
+      <p class="note">
+        Si ton abonnement est actif, résilie-le d’abord dans Réglages&#160;: la
+        suppression le refuse avant d’effacer quoi que ce soit, pour qu’aucun
+        prélèvement ne survive au compte.
+      </p>
+      <p class="note">
+        Si un envoi est en cours, la suppression attend sa fin, ou que tu
+        interrompes le lot. Si un envoi est resté incertain, indique d’abord dans
+        ton dossier si tu l’as retrouvé dans tes messages envoyés. Si une page de
+        paiement est encore ouverte, elle sera annulée avant l’effacement. Un
+        paiement déjà lancé doit d’abord être confirmé ou refusé.
+      </p>
+
+      <label class="champ">
+        <span>Pour confirmer, écris {MOT_DE_CONFIRMATION}</span>
+        <input
+          id="suppression-mot"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={MOT_DE_CONFIRMATION}
+          disabled={!espaceDisponible}
+          data-attendu={MOT_DE_CONFIRMATION}
+        />
+      </label>
+
+      <button type="button" id="suppression-bouton" class="bouton-rond danger" disabled>
+        Supprimer définitivement
+      </button>
+      <p id="suppression-etat" class="etat" role="status" aria-live="polite">
+        {espaceDisponible
+          ? 'Cette action est irréversible et ne demande aucune confirmation supplémentaire.'
+          : 'L’espace n’est pas encore relié. Aucun compte ne peut être supprimé depuis ce prototype.'}
+      </p>
+    </section>
+
+    <aside class="donnees__droits" aria-labelledby="droits-titre">
+      <h2 id="droits-titre">Tes droits</h2>
+      <ul>
+        <li>accès, rectification, effacement, portabilité, opposition&#160;;</li>
+        <li>retrait de ton accord à tout moment&#160;;</li>
+        <li>réclamation auprès de la CNIL.</li>
+      </ul>
+      <p>
+        Les durées de conservation et les prestataires sont sur la
+        <a href="/confidentialite">page confidentialité</a>.
+      </p>
+    </aside>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+
+  const client = getSupabaseClient()
+
+  const exportBouton = document.querySelector<HTMLButtonElement>('#export-bouton')
+  const exportEtat = document.querySelector<HTMLElement>('#export-etat')
+  const motChamp = document.querySelector<HTMLInputElement>('#suppression-mot')
+  const suppressionBouton = document.querySelector<HTMLButtonElement>('#suppression-bouton')
+  const suppressionEtat = document.querySelector<HTMLElement>('#suppression-etat')
+
+  if (client && exportBouton && exportEtat) {
+    client.auth.getSession().then(({ data }) => {
+      if (!data.session) {
+        exportEtat.textContent = 'Connecte-toi pour retrouver et exporter ton dossier.'
+        exportBouton.disabled = true
+        if (motChamp) motChamp.disabled = true
+      }
+    })
+
+    exportBouton.addEventListener('click', async () => {
+      exportBouton.disabled = true
+      exportEtat.textContent = 'Préparation du fichier…'
+
+      const { data, error } = await client.rpc('export_my_data')
+
+      if (error || !data) {
+        exportEtat.textContent = 'L’export n’a pas abouti. Réessaie dans quelques instants.'
+        exportBouton.disabled = false
+        return
+      }
+
+      // Le fichier est assemblé et relâché dans le navigateur : il ne transite
+      // par aucun serveur intermédiaire.
+      const adresse = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      )
+      const lien = document.createElement('a')
+      lien.href = adresse
+      lien.download = 'spontao-mes-donnees.json'
+      lien.click()
+      URL.revokeObjectURL(adresse)
+
+      exportEtat.textContent = 'Fichier téléchargé.'
+      exportBouton.disabled = false
+    })
+  }
+
+  if (client && motChamp && suppressionBouton && suppressionEtat) {
+    const attendu = motChamp.dataset.attendu ?? ''
+
+    // Le bouton ne s'arme que sur le mot exact : une action irréversible ne se
+    // déclenche pas par un clic distrait.
+    motChamp.addEventListener('input', () => {
+      suppressionBouton.disabled = motChamp.value.trim() !== attendu
+    })
+
+    suppressionBouton.addEventListener('click', async () => {
+      suppressionBouton.disabled = true
+      motChamp.disabled = true
+      suppressionEtat.textContent = 'Vérification des paiements en cours…'
+
+      // Une session Stripe ouverte ne doit jamais survivre à son compte :
+      // la fonction serveur l'expire avant la suppression en base.
+      const { error: paiementErreur } = await client.functions.invoke('stripe-cancel-open-checkouts', {
+        body: {},
+      })
+      if (paiementErreur) {
+        const statut = (paiementErreur as { context?: Response }).context?.status
+        suppressionEtat.textContent = statut === 409
+          ? 'Un paiement est en cours de confirmation. Réessaie dès qu’il est terminé ; rien n’a été effacé.'
+          : 'La vérification des paiements est indisponible. Rien n’a été effacé ; réessaie plus tard.'
+        motChamp.disabled = false
+        motChamp.value = ''
+        return
+      }
+
+      const { error: controleErreur } = await client.rpc('check_my_account_deletion')
+      if (controleErreur) {
+        const refus = String(controleErreur.message || '').trim()
+        // Refus avant tout geste destructeur (abonnement actif, envoi en cours ou
+        // incertain, purge en cours) : rien n'a encore été touché.
+        suppressionEtat.textContent = controleErreur.code === '55006' && refus
+          ? `${refus.charAt(0).toUpperCase() + refus.slice(1)}. Rien n’a été effacé.`
+          : 'La vérification avant suppression a échoué. Rien n’a été effacé.'
+        motChamp.disabled = false
+        motChamp.value = ''
+        return
+      }
+
+      // Effacer le secret en base ne retire pas l'autorisation chez Google :
+      // on la révoque d'abord, par le même chemin que « Déconnecter Gmail ».
+      const { data: connexion } = await client.from('gmail_connections').select('user_id').maybeSingle()
+      if (connexion) {
+        suppressionEtat.textContent = 'Retrait de l’autorisation Gmail…'
+        const { error: gmailErreur } = await client.functions.invoke('gmail-disconnect', { body: {} })
+        if (gmailErreur) {
+          suppressionEtat.textContent = 'L’autorisation Gmail n’a pas pu être retirée. Rien n’a été effacé ; réessaie plus tard.'
+          motChamp.disabled = false
+          motChamp.value = ''
+          return
+        }
+      }
+
+      suppressionEtat.textContent = 'Suppression des fichiers CV…'
+      const { data: chemins, error: listeErreur } = await client.rpc('list_my_cv_paths')
+      if (listeErreur || !Array.isArray(chemins) || chemins.some((chemin) => typeof chemin !== 'string')) {
+        suppressionEtat.textContent = 'La liste des CV est indisponible. Rien n’a été effacé.'
+        motChamp.disabled = false
+        motChamp.value = ''
+        return
+      }
+
+      // Supabase Storage efface le fichier physique ; DELETE SQL sur
+      // storage.objects n'effacerait que sa référence en base.
+      for (let index = 0; index < chemins.length; index += 100) {
+        const lot = chemins.slice(index, index + 100)
+        const { error: stockageErreur } = await client.storage.from('cvs').remove(lot)
+        if (stockageErreur) {
+          suppressionEtat.textContent = 'La suppression des CV a échoué. Le compte est conservé ; certains fichiers ont pu être effacés. Réessaie ou contacte le support.'
+          motChamp.disabled = false
+          motChamp.value = ''
+          return
+        }
+      }
+
+      suppressionEtat.textContent = 'Suppression du compte…'
+      const { error } = await client.rpc('delete_my_account')
+
+      if (error) {
+        // 55006 : la base refuse parce qu'un envoi est en cours ou resté
+        // incertain. Elle distingue les deux cas et nomme la sortie de chacun —
+        // on affiche donc sa phrase plutôt qu'un doublon qui pourrait la
+        // contredire après une migration.
+        const refus = String(error.message || '').trim()
+        suppressionEtat.textContent = error.code === '55006' && refus
+          ? `${refus.charAt(0).toUpperCase() + refus.slice(1)} Le compte est conservé ; certains CV ont pu être effacés.`
+          : 'Le compte n’a pas été supprimé. Certains fichiers CV ont pu être effacés ; réessaie ou contacte le support.'
+        motChamp.disabled = false
+        motChamp.value = ''
+        return
+      }
+
+      suppressionEtat.textContent = 'Compte supprimé et fichiers CV retirés du stockage actif. Déconnexion…'
+
+      await client.auth.signOut()
+      window.location.assign('/?compte=supprime')
+    })
+  }
+</script>
+
+<style>
+  .donnees {
+    display: grid;
+    gap: var(--e-5);
+    max-inline-size: 40rem;
+    margin-inline: auto;
+    padding: var(--e-7) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+  }
+
+  .donnees__entete {
+    display: grid;
+    gap: var(--e-3);
+    margin-block-end: var(--e-3);
+    text-align: center;
+  }
+
+  .donnees h1 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.25rem, 8vw, 3.5rem);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .donnees__entete p {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  /* — Les deux cartes : un droit chacune. — */
+  .donnees__carte {
+    display: grid;
+    gap: var(--e-4);
+    padding: var(--e-6) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+
+  /* La suppression se distingue sans rouge : un trait d'encre épais, comme un
+     encadré qu'on ne survole pas. */
+  .donnees__carte--danger {
+    border: 2px solid var(--editorial-ink);
+  }
+
+  .donnees h2 {
+    font-family: var(--f-editorial);
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .donnees ul {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .donnees li {
+    position: relative;
+    padding-inline-start: var(--e-5);
+  }
+
+  .donnees li::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: var(--e-1);
+    inset-block-start: 0.68em;
+    inline-size: 0.4em;
+    block-size: 0.4em;
+    border-radius: 50%;
+    background: var(--editorial-accent);
+  }
+
+  .note,
+  .etat {
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--editorial-ink-2);
+  }
+
+  .etat:empty {
+    display: none;
+  }
+
+  .afournir {
+    padding: 0.05em var(--e-2);
+    border-radius: 0.4rem;
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    font-weight: 600;
+  }
+
+  .champ {
+    display: grid;
+    gap: var(--e-2);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .champ input {
+    min-block-size: 52px;
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+  }
+
+  .champ input:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 1px;
+    border-color: var(--editorial-accent);
+  }
+
+  /* — Boutons ronds : bleu pour sortir ses données, encre pour effacer. — */
+  .bouton-rond {
+    justify-self: start;
+    min-block-size: 52px;
+    padding-inline: var(--e-6);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t-reaction) var(--courbe);
+  }
+
+  .bouton-rond.danger {
+    background: var(--editorial-ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .bouton-rond:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+    }
+
+    .bouton-rond.danger:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-ink) 80%, var(--editorial-accent));
+    }
+  }
+
+  .bouton-rond:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  .bouton-rond:disabled,
+  .champ input:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* — Les droits, en note de bas de page. — */
+  .donnees__droits {
+    display: grid;
+    gap: var(--e-3);
+    padding: var(--e-5) var(--e-2) 0;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--editorial-ink-2);
+  }
+
+  .donnees__droits h2 {
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .donnees__droits a {
+    color: var(--editorial-accent);
+    font-weight: 600;
+  }
+</style>

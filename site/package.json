@@ -1,0 +1,32 @@
+{
+  "name": "spontaneo-site",
+  "type": "module",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "node scripts/polices.mjs && astro build",
+    "preview": "astro preview",
+    "polices": "node scripts/polices.mjs",
+    "contrastes": "node scripts/contrastes.mjs",
+    "test:services": "node --test ../supabase/tests/*.test.mjs",
+    "verif": "node scripts/polices.mjs && node scripts/contrastes.mjs && node --test ../supabase/tests/*.test.mjs && astro build",
+    "apercu": "astro build && astro preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/ibm-plex-sans": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@supabase/supabase-js": "^2.116.0",
+    "astro": "^7.3.3"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "fflate": "^0.8.4",
+    "fontkit": "^2.0.4",
+    "subset-font": "^2.7.0",
+    "unpdf": "^3.1.0"
+  }
+}

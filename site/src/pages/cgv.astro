@@ -1,0 +1,313 @@
+---
+// GABARIT. Les conditions de vente engagent juridiquement : tout ce qui n'est pas
+// établi par le brief est marqué [À CONFIRMER] et non deviné. Les seuls prix
+// écrits ici viennent de src/donnees/liens.js, qui est la source unique.
+// Ce texte n'a pas été relu par un juriste.
+//
+// « Ce qui est facturé » décrit supabase/functions/_shared/cascade-adresses.mjs
+// et la migration 019 (débit à l'adresse trouvée, statuts `verified` et
+// `published` seulement ; une entreprise gardée dans deux dossiers du même
+// compte payée une fois, migration 031) : si l'un change, ce passage change
+// avec lui. Toute adresse publiée (site, groupe, messagerie grand public)
+// passe au vérificateur avant d'être payée, y compris relue au cache. Hunter
+// reste éteint (HUNTER_RECHERCHE) : l'allumer ajoute un troisième cas
+// (« proposée par un service tiers, confirmée par le serveur ») à écrire ici
+// le même jour, et Hunter aux destinataires de la confidentialité.
+//
+// « Gratuit » et « Cadence d'envoi » décrivent la migration 033
+// (accorder_offre_gratuite, plafond_envois_du_jour) : ces textes et 033 partent
+// ensemble, jamais l'un sans l'autre. « Mode automatique » décrit les
+// migrations 017 et 019 (conditions, départ à 18 h, arrêts ; un pass en cours
+// suffit, même épuisé) et la borne de dix du lot du matin (033).
+// « Fonctions comprises » : relance, alertes, priorité et lecture d'offres
+// d'emploi ne sont pas codées et ne sont plus présentées sous un prix.
+//
+// La case d'accès immédiat citée à l'article 5 est TEXTE_ACCES_IMMEDIAT, le
+// libellé exact de la case de l'accueil et de Réglages, gardé par la base.
+import Texte from '../layouts/Texte.astro'
+import { formules, offre, offreGratuite, TEXTE_ACCES_IMMEDIAT } from '../donnees/liens.js'
+const AC = 'afournir'
+---
+
+<Texte
+  titre="Conditions générales de vente"
+  description="Conditions générales de vente du service Spontao."
+  mention="Version de travail · à relire avant l’ouverture"
+>
+  <p>
+    Les passages surlignés en jaune n’ont pas encore été arrêtés. Ils doivent
+    l’être, et être relus par un juriste, avant toute mise en vente.
+  </p>
+
+  <h2>1. Objet</h2>
+  <p>
+    Spontao est un service de candidatures spontanées. Il recherche des
+    entreprises et, pour chacune, une adresse de messagerie professionnelle
+    (publiée par l’entreprise, ou déduite puis confirmée par son serveur de
+    messagerie), rédige une lettre de candidature, et envoie ces candidatures
+    depuis la boîte mail de l’utilisateur, après qu’il a validé chaque lot ou,
+    s’il l’a choisi, selon le mode automatique décrit à l’article&#160;3.
+  </p>
+
+  <h2>2. Le vendeur</h2>
+  <dl>
+    <dt>Dénomination</dt>
+    <dd>[Nom de l’éditeur]</dd>
+    <dt>Siège social</dt>
+    <dd>[Adresse de l’éditeur], France</dd>
+    <dt>SIRET</dt>
+    <dd>[SIRET de l’éditeur]</dd>
+    <dt>Contact</dt>
+    <dd><a href="mailto:contact@spontao.example">contact@spontao.example</a></dd>
+  </dl>
+
+  <h2>3. Les offres et les prix</h2>
+  <dl>
+    <dt>Ce qui est facturé</dt>
+    <dd>
+      <p>Une adresse trouvée, dans l’un de ces deux cas seulement&#160;:</p>
+      <ul>
+        <li>
+          l’entreprise la publie sur son site officiel, que nous relisons
+          nous-mêmes. Quand son serveur de messagerie le permet, nous vérifions
+          aussi que la boîte existe&#160;: une adresse que ce serveur déclare
+          inexistante est écartée et n’est pas décomptée. Si le serveur ne
+          permet pas cette vérification, l’adresse publiée reste fournie et
+          décomptée, puisque l’entreprise l’a écrite elle-même&#160;;
+        </li>
+        <li>
+          nous la déduisons du domaine officiel de l’entreprise, par exemple
+          une boîte comme recrutement@, et le serveur de messagerie de
+          l’entreprise confirme qu’elle existe.
+        </li>
+      </ul>
+      <p>
+        Ces vérifications n’envoient aucun message à l’entreprise. Une
+        confirmation reste l’avis de son serveur au moment où il est
+        interrogé&#160;: elle ne garantit pas que la candidature sera remise ni
+        lue. Une adresse devinée sans confirmation n’est jamais montrée ni
+        décomptée. Chaque adresse est présentée selon sa provenance réelle,
+        publiée par l’entreprise ou confirmée par son serveur.
+      </p>
+      <p>
+        Une recherche qui ne trouve rien est gratuite, et une entreprise qui
+        recrute seulement par un portail n’est pas décomptée. Une même
+        entreprise gardée dans plusieurs de tes dossiers n’est décomptée
+        qu’une fois. L’envoi de la candidature à l’adresse trouvée est
+        inclus. Les recherches sont limitées à deux par adresse comprise dans
+        la formule.
+      </p>
+    </dd>
+    <dt>Gratuit</dt>
+    <dd>
+      <p>
+        L’aperçu des entreprises est gratuit. À l’inscription, chaque compte
+        reçoit {offreGratuite.adresses}&#160;adresses trouvées gratuites, une
+        seule fois par compte, sans date limite et sans renouvellement. Elles
+        sont décomptées comme celles d’une formule payante, et l’envoi à ces
+        adresses est inclus, dans la limite de {offreGratuite.envoisParJour}&#160;candidatures
+        par jour. L’envoi suppose de connecter sa boîte Gmail.
+      </p>
+      <p>
+        Quand une formule payante est aussi en cours, ses adresses sont
+        décomptées en premier&#160;; les adresses gratuites restantes sont
+        gardées pour après. Rien n’étant payé, cette offre n’ouvre aucun
+        remboursement.
+      </p>
+    </dd>
+    {formules.map((formule) => (
+      <>
+        <dt>{formule.nom}</dt>
+        <dd>{formule.prix} {formule.periode} : {formule.details.join(', ').toLowerCase()}.</dd>
+      </>
+    ))}
+    <dt>Cadence d’envoi</dt>
+    <dd>
+      <p>
+        Le nombre de candidatures qui partent chaque jour (heure de Paris) est
+        plafonné selon la formule en cours&#160;:
+      </p>
+      <ul>
+        <li>Gratuit&#160;: {offreGratuite.envoisParJour}&#160;par jour&#160;;</li>
+        {formules.map((formule, i) => (
+          <li>{formule.nom}&#160;: {formule.envoisParJour}&#160;par jour{i < formules.length - 1 ? ' ;' : '.'}</li>
+        ))}
+      </ul>
+      <p>
+        Quand plusieurs formules sont en cours, le plafond le plus élevé
+        s’applique. Gmail applique aussi ses propres limites&#160;: un volume
+        élevé d’envois depuis une même boîte peut conduire Google à restreindre
+        temporairement cette boîte. L’utilisateur choisit les lots qu’il valide.
+      </p>
+      <p>
+        Une même entreprise reçoit au plus cinq candidatures envoyées avec
+        Spontao par période de sept jours, tous candidats confondus. Au-delà, le
+        départ de la candidature est repoussé au premier créneau libre&#160;: il
+        reste visible et annulable, et l’adresse n’est pas décomptée une seconde
+        fois.
+      </p>
+    </dd>
+    <dt>Mode automatique</dt>
+    <dd>
+      Réservé aux formules Pro et Premium en cours, avec Gmail connecté, après deux
+      lots validés à la main. L’utilisateur l’active en cochant un accord écrit,
+      conservé avec sa date. Chaque matin, un lot est préparé&#160;; il reste
+      visible et annulable toute la journée, et part à 18&#160;h (heure de Paris).
+      Ce lot compte {offre.lotAutomatique}&#160;candidatures au plus, dans la
+      limite du plafond du jour&#160;; au-delà, les autres candidatures se
+      valident à la main. L’utilisateur peut le mettre en pause à tout moment.
+      Il s’arrête seul après sept jours sans visite de l’espace candidat, si
+      Gmail est déconnecté, ou quand la formule prend fin. Une formule dont toutes les
+      adresses ont été trouvées reste en cours jusqu’à la fin du mois payé&#160;: les
+      candidatures à ces adresses peuvent encore partir.
+    </dd>
+    <dt>Fonctions comprises</dt>
+    <dd>
+      Chaque formule comprend les seules fonctions décrites ci-dessus. Une
+      fonction ajoutée plus tard sera annoncée avec ses conditions avant d’être
+      fournie.
+    </dd>
+  </dl>
+  <p>
+    Les prix sont indiqués en euros. TVA non applicable, article 293&#160;B du
+    code général des impôts&#160;: le prix affiché est le prix payé.
+  </p>
+
+  <h2>4. Souscription et paiement</h2>
+  <dl>
+    <dt>Prestataire de paiement</dt>
+    <dd>
+      Stripe. Le paiement se fait sur la page sécurisée de Stripe&#160;; Spontao
+      ne voit ni ne conserve les numéros de carte.
+    </dd>
+    <dt>Moyens de paiement acceptés</dt>
+    <dd>La carte bancaire, et les autres moyens affichés sur la page de paiement.</dd>
+    <dt>Date du paiement</dt>
+    <dd>
+      Chaque formule est un abonnement. Elle se paie à la souscription, puis
+      chaque mois à la même date, jusqu’à sa résiliation.
+    </dd>
+    <dt>Mise à disposition</dt>
+    <dd>
+      Les adresses de la formule sont disponibles dès que Stripe confirme le
+      paiement. Elles restent utilisables jusqu’à la fin du mois payé, sans report
+      sur le mois suivant.
+    </dd>
+    <dt>Remboursement ou contestation</dt>
+    <dd>
+      Un paiement remboursé ou contesté auprès de la banque retire les adresses
+      non encore trouvées de la formule concernée. Les candidatures déjà
+      préparées ou envoyées ne sont pas effacées.
+    </dd>
+  </dl>
+
+  <h2>5. Droit de rétractation</h2>
+  <p>
+    Le consommateur dispose de quatorze jours à compter de la souscription pour
+    se rétracter, sans motif (articles L.&#160;221-18 et suivants du code de la
+    consommation).
+  </p>
+  <p>
+    Le service ne commence pendant ce délai que si l’utilisateur le demande
+    expressément. Il le fait sur Spontao, avant l’ouverture de la page de
+    paiement, en cochant une case distincte, jamais cochée d’avance&#160;:
+    «&#160;{TEXTE_ACCES_IMMEDIAT}&#160;» Le texte de la demande et sa date sont
+    conservés. Sur la page de paiement, la seule case porte sur l’acceptation
+    des présentes conditions.
+    Sans cette demande, la commande n’est pas possible&#160;: le service ne propose
+    pas de départ différé.
+  </p>
+  <p>
+    En cas de rétractation après ce commencement, l’utilisateur paie le service
+    déjà fourni, proportionnellement au prix total (article L.&#160;221-25)&#160;:
+    la part des adresses déjà trouvées dans la formule, au jour où la décision
+    est reçue. Le reste est remboursé dans les quatorze jours, par le même moyen
+    de paiement, et les adresses restantes sont retirées.
+    Exemple&#160;: 15 adresses trouvées sur les 150 de la formule Pro, soit un dixième,
+    laissent un dixième du prix à payer&#160;; le reste est remboursé.
+  </p>
+  <p>
+    Pour se rétracter, il suffit d’écrire à
+    <a href="mailto:contact@spontao.example">contact@spontao.example</a> une
+    déclaration dénuée d’ambiguïté, ou d’envoyer le formulaire ci-dessous.
+  </p>
+
+  <h3>Formulaire de rétractation</h3>
+  <p>
+    À l’attention de [Nom de l’éditeur], [Adresse de l’éditeur], contact@spontao.example&#160;:
+  </p>
+  <p>
+    Je vous notifie par la présente ma rétractation du contrat portant sur la
+    prestation de services ci-dessous&#160;:<br />
+    Formule commandée le&#160;:<br />
+    Nom du consommateur&#160;:<br />
+    Adresse du consommateur&#160;:<br />
+    Signature du consommateur (uniquement en cas d’envoi sur papier)&#160;:<br />
+    Date&#160;:
+  </p>
+
+  <h2>6. Résiliation</h2>
+  <p>
+    Chaque formule est sans engagement. Elle se résilie à tout moment, en ligne, depuis
+    Réglages, bouton «&#160;Gérer ou résilier mon abonnement&#160;». La résiliation
+    prend effet à la fin du mois déjà payé&#160;: aucun nouveau prélèvement n’a lieu,
+    et les adresses de ce mois restent utilisables jusqu’à cette date. Pour
+    changer de formule, il faut résilier la première, puis souscrire l’autre&#160;:
+    elle commence aussitôt et se paie au prix entier, et les adresses restantes
+    de la première s’y ajoutent jusqu’à la fin de son mois.
+  </p>
+  <p>
+    Un compte ne peut être supprimé tant qu’un abonnement est actif&#160;: il faut le
+    résilier d’abord, pour qu’aucun prélèvement ne survive au compte.
+  </p>
+
+  <h2>7. Obligations de l’utilisateur</h2>
+  <ul>
+    <li>fournir un CV exact et des informations sincères&#160;;</li>
+    <li>
+      autoriser l’envoi depuis sa propre boîte mail, et ne pas révoquer cette
+      autorisation sans résilier le service&#160;;
+    </li>
+    <li>ne pas se servir du service pour envoyer autre chose que des candidatures.</li>
+  </ul>
+
+  <h2>8. Ce que le service ne promet pas</h2>
+  <p>
+    Spontao envoie des candidatures. Il ne promet aucune réponse, aucun
+    rendez-vous et aucun contrat de travail, et aucun résultat n’est garanti.
+  </p>
+
+  <h2>9. Responsabilité</h2>
+  <p>
+    L’éditeur répond de la bonne exécution du service, dans les conditions
+    prévues par la loi. Il ne répond pas de ce qui vient de l’utilisateur, d’un
+    tiers étranger au contrat, ni d’un cas de force majeure (article 1218 du
+    code civil).
+  </p>
+  <p>
+    Le service peut être interrompu un moment pour maintenance ou à cause d’un
+    prestataire (Google, Supabase, Stripe). Une adresse n’est décomptée que si
+    elle a été trouvée&#160;; une interruption n’en consomme aucune.
+  </p>
+  <p>
+    Rien dans ces conditions ne limite les droits que la loi donne au
+    consommateur, dont la garantie légale de conformité des services numériques
+    (articles L.&#160;224-25-12 et suivants du code de la consommation).
+  </p>
+
+  <h2>10. Droit applicable et litiges</h2>
+  <p>
+    Les présentes conditions sont soumises au droit français. En cas de litige, et
+    après une tentative de résolution amiable, le consommateur peut saisir
+    gratuitement le médiateur de la consommation
+    <span class={AC}>[MÉDIATEUR]</span>, ou la juridiction compétente.
+  </p>
+</Texte>
+
+<style>
+  /* Une définition en plusieurs paragraphes : le dernier ne doit pas ajouter
+     sa marge au bas de la case. */
+  dd > :last-child {
+    margin-block-end: 0;
+  }
+</style>

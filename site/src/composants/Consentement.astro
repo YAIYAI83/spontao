@@ -1,0 +1,157 @@
+---
+// Le choix des traceurs. Règle de la CNIL, appliquée à la lettre : rien ne se
+// charge avant un accord explicite, et refuser est aussi simple qu'accepter —
+// mêmes dimensions, même graisse, même place, un seul geste.
+//
+// Ce n'est pas un bandeau de kit : une carte de papier, deux choix. Il est
+// EN BAS DE PAGE dans le document, et non fixé par-dessus le contenu — sur un
+// téléphone, un bandeau fixe mange le premier écran, c'est-à-dire précisément ce
+// que le brief demande de préserver. Il ne se montre que si aucun choix n'a été
+// fait, et il disparaît dès qu'un choix est fait.
+---
+
+<aside class="recepisse" id="recepisse" aria-labelledby="recepisse-titre" hidden>
+  <div class="recepisse__corps">
+    <p class="recepisse__titre" id="recepisse-titre">Mesure publicitaire</p>
+    <p class="recepisse__texte">
+      Pour savoir quelles publicités amènent des inscriptions, nous pouvons
+      déposer deux traceurs. Sans ton accord, rien n’est chargé et le site
+      fonctionne pareil. <a href="/cookies">Le détail</a>.
+    </p>
+    <div class="recepisse__choix">
+      <button type="button" class="recepisse__bouton" data-choix="refuse">Refuser</button>
+      <button type="button" class="recepisse__bouton" data-choix="accepte">Accepter</button>
+    </div>
+  </div>
+</aside>
+
+<script>
+  // Le choix est conservé en local, jamais envoyé nulle part. La clé porte une
+  // version : si la liste des traceurs change, l'ancien choix ne vaut plus et la
+  // question est reposée, ce qu'exige la CNIL.
+  const CLE = 'spontaneo:traceurs:v1'
+  const recepisse = document.getElementById('recepisse')
+
+  const appliquer = async (choix) => {
+    if (choix !== 'accepte') return
+    const { activer } = await import('../donnees/traceurs.js')
+    await activer()
+    // Un clic sur « Essayer » n'est pas une inscription. Les conversions
+    // réelles se mesurent dans la base, pas à l'ouverture du questionnaire.
+  }
+
+  if (recepisse) {
+    let choixEnregistre = null
+    try {
+      choixEnregistre = localStorage.getItem(CLE)
+    } catch {
+      // Navigation privée, stockage bloqué : on ne montre rien et on ne charge
+      // rien. L'absence de consentement se traite comme un refus.
+    }
+
+    if (choixEnregistre) {
+      appliquer(choixEnregistre)
+    } else {
+      recepisse.hidden = false
+    }
+
+    for (const bouton of recepisse.querySelectorAll('[data-choix]')) {
+      bouton.addEventListener('click', () => {
+        const choix = bouton.dataset.choix
+        try {
+          localStorage.setItem(CLE, choix)
+        } catch {
+          // Le choix vaut au moins pour cette visite.
+        }
+        recepisse.hidden = true
+        appliquer(choix)
+      })
+    }
+  }
+</script>
+
+<style>
+  /* Le récépissé, redessiné dans la charte actuelle : une carte de papier au
+     bas de la page, deux boutons ronds de poids rigoureusement égal. Seule
+     l'apparence a changé : rien ne se charge avant un choix, comme avant. */
+  .recepisse {
+    display: block;
+    padding: var(--e-5) var(--marge) var(--e-6);
+    background: var(--editorial-bg);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .recepisse[hidden] {
+    display: none;
+  }
+
+  .recepisse__corps {
+    display: grid;
+    gap: var(--e-3);
+    max-inline-size: var(--lisible);
+    margin-inline: auto;
+    padding: var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.25rem;
+    background: var(--editorial-paper);
+    font-family: var(--f-texte);
+  }
+
+  .recepisse__titre {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .recepisse__texte {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink);
+  }
+
+  .recepisse__texte a {
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-underline-offset: 0.18em;
+  }
+
+  /* Deux boutons de poids rigoureusement égal. « Refuser » vient en premier dans
+     le document, donc en premier au clavier. Aucun des deux n'est plein : un
+     bouton bleu plein ici pousserait vers « Accepter ». */
+  .recepisse__choix {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--e-3);
+    max-inline-size: 22rem;
+  }
+
+  .recepisse__bouton {
+    min-block-size: 44px;
+    padding: var(--e-2) var(--e-3);
+    border: 1.5px solid var(--editorial-ink);
+    border-radius: var(--rayon-bouton);
+    background: transparent;
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--t-reaction) var(--courbe),
+      color var(--t-reaction) var(--courbe);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .recepisse__bouton:hover {
+      background: var(--editorial-ink);
+      color: var(--editorial-paper);
+    }
+  }
+
+  .recepisse__bouton:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 3px;
+  }
+</style>

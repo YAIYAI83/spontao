@@ -1,0 +1,377 @@
+---
+// Mon profil : ce qui nourrit tes lettres. Prénom, phrase de présentation,
+// compétences et CV se corrigent ici ; le métier, la zone et le contrat se
+// changent en refaisant le questionnaire, qui relance une recherche.
+//
+// Tout ce qui s'affiche est lu dans ton profil (RLS). La lettre s'appuie sur
+// le CV (lecture-cv.mjs), sinon sur ces réponses : rien n'y est ajouté.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+---
+
+<Application titre="Profil — Spontao" description="Ton profil et ton CV." etat="Ton espace">
+  <main class="page-app profil" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="page-app__entete">
+      <h1>Mon profil</h1>
+      <p id="sous-titre">{supabaseConfigured ? 'Chargement…' : 'Prototype local : aucun profil enregistré.'}</p>
+    </header>
+
+    <section class="carte-app" id="completion-carte" aria-labelledby="completion-titre" hidden>
+      <h2 class="carte-app__titre" id="completion-titre">Profil complété</h2>
+      <p class="profil__pourcentage"><span id="pourcentage">0</span>&#8239;%</p>
+      <div class="profil__jauge" aria-hidden="true"><span id="jauge"></span></div>
+      <p class="carte-app__texte" id="manque"></p>
+    </section>
+
+    <form class="carte-app" id="identite" aria-labelledby="identite-titre" hidden>
+      <h2 class="carte-app__titre" id="identite-titre">Ce que ta lettre dit de toi</h2>
+      <label class="champ-app">
+        <span>Prénom</span>
+        <input name="prenom" autocomplete="given-name" minlength="2" maxlength="60" required />
+      </label>
+      <label class="champ-app">
+        <span>Ta présentation en une ou deux phrases</span>
+        <textarea name="presentation" minlength="20" maxlength="500" required></textarea>
+        <small>Ta lettre s’appuie d’abord sur ton CV. Cette phrase sert s’il est illisible (scan, ancien Word) et en mode automatique. Une IA (DeepSeek, en Chine) peut l’écrire, sans ton nom ni tes coordonnées.</small>
+      </label>
+      <fieldset class="profil__competences">
+        <legend>Tes compétences (3 au plus)</legend>
+        <input name="competence" maxlength="80" aria-label="Compétence 1" />
+        <input name="competence" maxlength="80" aria-label="Compétence 2" />
+        <input name="competence" maxlength="80" aria-label="Compétence 3" />
+      </fieldset>
+      <div class="actions-app">
+        <button class="bouton-app" type="submit">Enregistrer</button>
+        <p class="etat-app" id="identite-etat" role="status"></p>
+      </div>
+    </form>
+
+    <section class="carte-app" id="cv" aria-labelledby="cv-titre" hidden>
+      <h2 class="carte-app__titre" id="cv-titre">Mon CV</h2>
+      <p class="carte-app__texte">Tes lettres reprennent son contenu, et il est joint à chaque candidature. Actuel&#160;: <strong id="cv-nom">—</strong></p>
+      <label class="champ-app">
+        <span>Remplacer mon CV</span>
+        <input type="file" id="cv-fichier" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <small>PDF ou Word, 5&#160;Mo au plus.</small>
+      </label>
+      <div class="actions-app">
+        <button class="bouton-app" type="button" id="cv-envoyer" disabled>Enregistrer ce CV</button>
+        <p class="etat-app" id="cv-etat" role="status"></p>
+      </div>
+    </section>
+
+    <section class="carte-app" id="objectifs" aria-labelledby="objectifs-titre" hidden>
+      <h2 class="carte-app__titre" id="objectifs-titre">Mes objectifs</h2>
+      <dl class="profil__objectifs" id="objectifs-liste"></dl>
+      <p class="carte-app__texte">Changer de métier, de ville ou de contrat relance une nouvelle recherche.</p>
+      <div class="actions-app"><a class="bouton-app bouton-app--contour" href="/app">Modifier mes objectifs</a></div>
+    </section>
+
+    <div class="actions-app" id="sans-profil" hidden>
+      <a class="bouton-app bouton-app--large" id="sans-profil-lien" href="/app">Répondre au questionnaire</a>
+    </div>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+  import { TAILLES } from '../../donnees/questionnaire.js'
+
+  const client = getSupabaseClient()
+  const racine = document.querySelector<HTMLElement>('.profil')
+  const sousTitre = document.getElementById('sous-titre')
+  const identite = document.getElementById('identite') as HTMLFormElement | null
+  const identiteEtat = document.getElementById('identite-etat')
+  const cvFichier = document.getElementById('cv-fichier') as HTMLInputElement | null
+  const cvEnvoyer = document.getElementById('cv-envoyer') as HTMLButtonElement | null
+  const cvEtat = document.getElementById('cv-etat')
+  const TAILLE_MAX = 5 * 1024 * 1024
+  const TYPES: Record<string, string> = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  }
+  const CONTRATS: Record<string, string> = { stage: 'Stage', alternance: 'Alternance', premier_emploi: 'Premier emploi' }
+
+  let profil: any = null
+  let utilisateur = ''
+
+  const montrer = (id: string) => {
+    const bloc = document.getElementById(id)
+    if (bloc) bloc.hidden = false
+  }
+
+  function completion(p: any) {
+    const criteres = [
+      { fait: Boolean(p.first_name), manque: 'ton prénom' },
+      { fait: String(p.profile_summary || '').length >= 20, manque: 'ta présentation' },
+      { fait: (p.skills || []).length > 0, manque: 'au moins une compétence' },
+      { fait: Boolean(p.cv_path), manque: 'ton CV' },
+      { fait: (p.target_roles || []).length > 0 && Boolean(p.city), manque: 'ton métier et ta ville' },
+    ]
+    const faits = criteres.filter((c) => c.fait).length
+    const pourcentage = Math.round((faits / criteres.length) * 100)
+    const texte = document.getElementById('pourcentage')
+    if (texte) texte.textContent = String(pourcentage)
+    const jauge = document.getElementById('jauge')
+    if (jauge) jauge.style.transform = `scaleX(${faits / criteres.length})`
+    const manque = document.getElementById('manque')
+    const manquants = criteres.filter((c) => !c.fait).map((c) => c.manque)
+    if (manque) manque.textContent = manquants.length ? `Il manque ${manquants.join(', ')}.` : 'Tout est prêt pour tes lettres.'
+    montrer('completion-carte')
+  }
+
+  function remplir(p: any) {
+    if (!identite) return
+    ;(identite.elements.namedItem('prenom') as HTMLInputElement).value = p.first_name || ''
+    ;(identite.elements.namedItem('presentation') as HTMLTextAreaElement).value = p.profile_summary || ''
+    const champs = identite.querySelectorAll<HTMLInputElement>('input[name="competence"]')
+    champs.forEach((champ, index) => {
+      champ.value = p.skills?.[index] || ''
+    })
+    const cvNom = document.getElementById('cv-nom')
+    if (cvNom) cvNom.textContent = p.cv_original_name || '—'
+
+    const liste = document.getElementById('objectifs-liste')
+    if (liste) {
+      const zone = p.nationwide ? 'France entière' : `${p.city}${p.radius_km ? `, ${p.radius_km} km autour` : ''}`
+      const dispo = p.available_from
+        ? new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${p.available_from}T00:00:00Z`))
+        : '—'
+      const lignes: [string, string][] = [
+        ['Contrat', CONTRATS[p.contract] || p.contract || '—'],
+        ['Métiers', (p.target_roles || []).join(', ') || p.target_role || '—'],
+        ['Zone', zone || '—'],
+        ['Taille des entreprises', TAILLES.find((t) => t.id === p.company_size)?.libelle || 'Peu importe'],
+        ['Disponible', dispo],
+      ]
+      liste.replaceChildren(...lignes.flatMap(([terme, valeur]) => {
+        const dt = document.createElement('dt')
+        dt.textContent = terme
+        const dd = document.createElement('dd')
+        dd.textContent = valeur
+        return [dt, dd]
+      }))
+    }
+    completion(p)
+    for (const id of ['identite', 'cv', 'objectifs']) montrer(id)
+  }
+
+  identite?.addEventListener('submit', async (evenement) => {
+    evenement.preventDefault()
+    if (!client || !profil || !identite.reportValidity()) return
+    const bouton = identite.querySelector<HTMLButtonElement>('button[type="submit"]')
+    const competences = [...identite.querySelectorAll<HTMLInputElement>('input[name="competence"]')]
+      .map((champ) => champ.value.trim())
+      .filter(Boolean)
+    const modifications = {
+      first_name: (identite.elements.namedItem('prenom') as HTMLInputElement).value.trim(),
+      profile_summary: (identite.elements.namedItem('presentation') as HTMLTextAreaElement).value.trim(),
+      skills: [...new Set(competences)].slice(0, 3),
+    }
+    if (bouton) bouton.disabled = true
+    if (identiteEtat) identiteEtat.textContent = 'Enregistrement…'
+    const { error } = await client.from('candidate_profiles').update(modifications).eq('id', profil.id)
+    if (bouton) bouton.disabled = false
+    if (error) {
+      if (identiteEtat) identiteEtat.textContent = 'Ton profil n’a pas pu être enregistré. Réessaie dans un instant.'
+      return
+    }
+    profil = { ...profil, ...modifications }
+    completion(profil)
+    if (identiteEtat) {
+      identiteEtat.textContent = 'Enregistré. Tes prochaines lettres utiliseront ces informations ; celles déjà préparées ne changent pas.'
+    }
+  })
+
+  cvFichier?.addEventListener('change', () => {
+    if (cvEnvoyer) cvEnvoyer.disabled = !cvFichier.files?.[0]
+    if (cvEtat) cvEtat.textContent = ''
+  })
+
+  cvEnvoyer?.addEventListener('click', async () => {
+    const fichier = cvFichier?.files?.[0]
+    if (!client || !profil || !fichier) return
+    const extension = fichier.name.split('.').pop()?.toLowerCase() || ''
+    if (!TYPES[extension]) {
+      if (cvEtat) cvEtat.textContent = 'Seuls les PDF et les fichiers Word sont acceptés.'
+      return
+    }
+    if (fichier.size > TAILLE_MAX) {
+      if (cvEtat) cvEtat.textContent = 'Ce fichier dépasse 5 Mo.'
+      return
+    }
+    cvEnvoyer.disabled = true
+    if (cvEtat) cvEtat.textContent = 'Dépôt du CV dans ton espace privé…'
+    const chemin = `${utilisateur}/${crypto.randomUUID()}.${extension}`
+    const { error: erreurDepot } = await client.storage.from('cvs').upload(chemin, fichier, { contentType: TYPES[extension], upsert: false })
+    if (erreurDepot) {
+      if (cvEtat) cvEtat.textContent = 'Le CV n’a pas pu être déposé. Réessaie dans quelques minutes et vérifie le CV affiché dans ton profil.'
+      cvEnvoyer.disabled = false
+      return
+    }
+    const ancien = profil.cv_path
+    const { error: erreurProfil } = await client
+      .from('candidate_profiles')
+      .update({ cv_path: chemin, cv_original_name: fichier.name })
+      .eq('id', profil.id)
+    if (erreurProfil) {
+      const { error: erreurRetrait } = await client.storage.from('cvs').remove([chemin])
+      if (cvEtat) cvEtat.textContent = erreurRetrait
+        ? 'Le CV n’a pas été enregistré et son fichier n’a pas pu être retiré immédiatement. Réessaie ou contacte le support.'
+        : 'Le CV n’a pas été enregistré. Réessaie dans quelques minutes et vérifie ton profil.'
+      cvEnvoyer.disabled = false
+      return
+    }
+    profil = { ...profil, cv_path: chemin, cv_original_name: fichier.name }
+
+    // L'ancien fichier n'est retiré que si aucun envoi n'est en attente : un
+    // envoi déjà programmé joint le CV qu'il connaît. Resté en place, il est
+    // effacé avec le reste du dossier à la suppression du compte.
+    const { count } = await client
+      .from('delivery_jobs')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['queued', 'sending'])
+    if (ancien && ancien !== chemin && count === 0) await client.storage.from('cvs').remove([ancien])
+
+    const cvNom = document.getElementById('cv-nom')
+    if (cvNom) cvNom.textContent = fichier.name
+    if (cvFichier) cvFichier.value = ''
+    completion(profil)
+    if (cvEtat) cvEtat.textContent = 'CV enregistré. Il sera joint à tes prochains envois.'
+  })
+
+  async function charger() {
+    if (!client) return
+    const { data: compte, error: erreurCompte } = await client.auth.getUser()
+    if (erreurCompte && erreurCompte.name !== 'AuthSessionMissingError') {
+      if (sousTitre) sousTitre.textContent = 'Ton profil n’a pas pu être chargé. Recharge la page.'
+      return
+    }
+    if (!compte?.user) {
+      if (sousTitre) sousTitre.textContent = 'Connecte-toi pour voir ton profil.'
+      const lien = document.getElementById('sans-profil-lien') as HTMLAnchorElement | null
+      if (lien) {
+        lien.textContent = 'Me connecter'
+        lien.href = '/connexion'
+      }
+      montrer('sans-profil')
+      return
+    }
+    utilisateur = compte.user.id
+    if (sousTitre) sousTitre.textContent = compte.user.email || ''
+
+    const { data, error } = await client
+      .from('candidate_profiles')
+      .select('id,first_name,profile_summary,skills,cv_path,cv_original_name,contract,target_role,target_roles,city,radius_km,nationwide,company_size,available_from')
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) {
+      if (sousTitre) sousTitre.textContent = 'Ton profil n’a pas pu être chargé. Recharge la page.'
+      return
+    }
+    profil = data?.[0] || null
+    if (!profil) {
+      if (sousTitre) sousTitre.textContent = 'Pas encore de profil. Le questionnaire le crée en sept questions.'
+      montrer('sans-profil')
+      return
+    }
+    remplir(profil)
+  }
+
+  if (racine?.dataset.configure === 'true') {
+    charger().catch(() => {
+      if (sousTitre) sousTitre.textContent = 'Ton profil n’a pas pu être chargé. Recharge la page.'
+    })
+  }
+</script>
+
+<style>
+  .profil {
+    max-inline-size: 44rem;
+  }
+
+  .profil__pourcentage {
+    font-family: var(--f-editorial);
+    font-size: 3rem;
+    font-weight: 650;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .profil__jauge {
+    block-size: 8px;
+    overflow: hidden;
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .profil__jauge span {
+    display: block;
+    block-size: 100%;
+    background: var(--editorial-accent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--t-entree) var(--courbe);
+  }
+
+  .profil__competences {
+    display: grid;
+    gap: var(--e-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .profil__competences legend {
+    margin-block-end: var(--e-2);
+    padding: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .profil__competences input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 48px;
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-size: 1rem;
+  }
+
+  .profil__competences input:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  .profil__objectifs {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--e-2) var(--e-4);
+    font-size: 1rem;
+  }
+
+  .profil__objectifs :global(dt) {
+    color: var(--editorial-ink-2);
+  }
+
+  .profil__objectifs :global(dd) {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .profil__jauge span {
+      transition: none;
+    }
+  }
+</style>

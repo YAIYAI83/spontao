@@ -1,0 +1,150 @@
+---
+// Pour qui. Une idée : « c'est pour toi si tu cherches ta première vraie place ».
+// Les trois contrats en pastilles, trois situations dans lesquelles on se
+// reconnaît, et les conditions de la bêta — dites simplement, sans petites
+// lettres.
+const CONTRATS = ['Stage', 'Alternance', 'Premier emploi']
+const SITUATIONS = [
+  'Tu as un CV, mais pas de carnet d’adresses.',
+  'Tu sais quel métier viser, pas quelles entreprises contacter.',
+  'Tu préfères proposer ton profil qu’attendre une annonce.',
+]
+---
+
+<section class="public" aria-labelledby="public-titre">
+  <div class="public__interieur">
+    <h2 id="public-titre">
+      Pour ta <span class="surligneur surligneur--lecture">première vraie porte d’entrée.</span>
+    </h2>
+
+    <ul class="public__contrats" aria-label="Contrats recherchés">
+      {CONTRATS.map((contrat) => <li>{contrat}</li>)}
+    </ul>
+
+    <div class="public__carte">
+      <p class="public__intro">C’est pour toi si&#160;:</p>
+      <ul class="public__situations">
+        {
+          SITUATIONS.map((situation) => (
+            <li>
+              <svg class="public__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>
+              {situation}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <p class="public__cadre">Il te faut 18 ans ou plus, vivre en France et une adresse Gmail.</p>
+  </div>
+</section>
+
+<style>
+  .public {
+    padding: var(--e-9) var(--marge);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+  }
+
+  .public__interieur {
+    display: grid;
+    gap: var(--e-6);
+    justify-items: center;
+    max-inline-size: 44rem;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .public h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 9vw, 4.5rem);
+    font-weight: 650;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  /* Les trois contrats, en pastilles comme dans le questionnaire. */
+  .public__contrats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--e-2);
+  }
+
+  .public__contrats li {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: var(--e-5);
+    border: 2px solid var(--editorial-accent);
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-accent) 8%, var(--editorial-paper));
+    color: var(--editorial-accent);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .public__carte {
+    display: grid;
+    gap: var(--e-4);
+    inline-size: 100%;
+    padding: var(--e-6);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-bg);
+    text-align: start;
+  }
+
+  .public__intro {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .public__situations {
+    display: grid;
+    gap: var(--e-4);
+  }
+
+  .public__situations li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-family: var(--f-editorial);
+    font-size: clamp(1.1875rem, 2.4vw, 1.375rem);
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .public__coche {
+    flex: none;
+    inline-size: 1.05em;
+    block-size: 1.05em;
+    translate: 0 0.15em;
+  }
+
+  .public__coche path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .public__cadre {
+    max-inline-size: 30rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  @media (min-width: 56rem) {
+    .public {
+      padding-block: var(--e-10);
+    }
+  }
+</style>

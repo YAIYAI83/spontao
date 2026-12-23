@@ -1,0 +1,1524 @@
+---
+// Le questionnaire d'entrée, un écran par question.
+//
+// Pourquoi par étapes : sur téléphone, un long formulaire se remplit mal et
+// s'abandonne. Et surtout, les questions dépendent les unes des autres — les
+// métiers proposés suivent les domaines cochés, les secteurs suivent les
+// métiers : un commercial choisit entre l'industrie et le médical, une
+// aide-soignante entre l'hôpital et le médico-social.
+//
+// Sans JavaScript, toutes les étapes restent affichées l'une sous l'autre ;
+// le récapitulatif, lui, demande JavaScript, comme avant.
+import Application from '../layouts/Application.astro'
+import { supabaseConfigured } from '../lib/supabase'
+import { CONTRATS, NIVEAUX, FAMILLES, TAILLES } from '../donnees/questionnaire.js'
+
+const RAYONS = [
+  { valeur: '10', libelle: '10 km' },
+  { valeur: '25', libelle: '25 km' },
+  { valeur: '50', libelle: '50 km' },
+  { valeur: 'nationwide', libelle: 'France entière' },
+]
+---
+
+<Application
+  titre="Préparer ma recherche — Spontao"
+  description="Quelques questions pour trouver les entreprises qui correspondent à ce que tu cherches."
+>
+  <main class="app" id="contenu" tabindex="-1">
+    <h1 class="visuellement-cache">Préparer ma recherche</h1>
+    <section class="reprise-transfert" id="reprise-transfert" aria-labelledby="reprise-transfert-titre" hidden>
+      <h2 id="reprise-transfert-titre">Tes réponses sont dans un autre navigateur ?</h2>
+      <p>Sur ton navigateur de départ, retourne à la page de connexion et copie tes réponses. Colle le code ici, ou recommence les questions plus bas. Aucun CV n’a été envoyé ; le code expire après 30 minutes.</p>
+      <form id="importer-reprise">
+        <label for="code-reprise">Code de reprise</label>
+        <textarea id="code-reprise" rows="3" required autocomplete="off" spellcheck="false"></textarea>
+        <button type="submit">Retrouver mes réponses</button>
+        <p id="importer-reprise-etat" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <form class="questionnaire" id="cadrage" novalidate>
+      <div class="progression" id="progression" hidden>
+        <button type="button" class="progression__retour" id="retour" aria-label="Question précédente">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5 M11 5 L4 12 L11 19"></path></svg>
+        </button>
+        <div class="progression__piste" aria-hidden="true"><span id="progression-barre"></span></div>
+        <p class="progression__compte" id="compte" aria-live="polite">1/7</p>
+      </div>
+
+      <noscript>
+        <p class="sans-script">
+          JavaScript est nécessaire pour enchaîner les questions et relire ta
+          recherche. Aucun fichier ne sera envoyé par ce formulaire.
+        </p>
+      </noscript>
+
+      <!-- 1. Le contrat -->
+      <fieldset class="etape" data-etape="1">
+        <legend><h2 class="etape__question" tabindex="-1">Tu cherches quoi&#160;?</h2></legend>
+        <p class="etape__aide">Un seul choix&#160;: ta lettre le dira clairement.</p>
+        <div class="options" data-avance-auto>
+          {
+            CONTRATS.map((contrat) => (
+              <label class="option">
+                <input type="radio" name="contrat" value={contrat.id} />
+                <span class="option__corps">
+                  <span class="option__titre">{contrat.libelle}</span>
+                  <span class="option__detail">{contrat.detail}</span>
+                </span>
+              </label>
+            ))
+          }
+        </div>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 2. Le niveau d'études -->
+      <fieldset class="etape" data-etape="2">
+        <legend><h2 class="etape__question" tabindex="-1">Ton niveau d’études&#160;?</h2></legend>
+        <p class="etape__aide">Le dernier diplôme obtenu ou en cours.</p>
+        <div class="options options--grille" data-avance-auto>
+          {
+            NIVEAUX.map((niveau) => (
+              <label class="option option--court">
+                <input type="radio" name="niveau" value={niveau.id} />
+                <span class="option__corps"><span class="option__titre">{niveau.libelle}</span></span>
+              </label>
+            ))
+          }
+        </div>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 3. Les domaines -->
+      <fieldset class="etape" data-etape="3">
+        <legend><h2 class="etape__question" tabindex="-1">Tes domaines&#160;?</h2></legend>
+        <p class="etape__aide">Jusqu’à trois. On te proposera des métiers adaptés juste après.</p>
+        <div class="pastilles" data-maximum="3">
+          {
+            FAMILLES.map((famille) => (
+              <label class="pastille">
+                <input type="checkbox" name="familles" value={famille.id} />
+                <span>{famille.libelle}</span>
+              </label>
+            ))
+          }
+        </div>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 4. Les métiers -->
+      <fieldset class="etape" data-etape="4">
+        <legend><h2 class="etape__question" tabindex="-1">Quel métier tu vises&#160;?</h2></legend>
+        <p class="etape__aide">Jusqu’à trois, ou écris le tien. Le premier choisi sera celui de ta lettre.</p>
+        <div class="pastilles" id="metiers-choix" data-maximum="3"></div>
+        <div class="ajout">
+          <label class="visuellement-cache" for="metier-libre">Écris un métier</label>
+          <input id="metier-libre" type="text" maxlength="120" placeholder="Écris un métier…" autocomplete="off" />
+          <button type="button" id="metier-ajouter">Ajouter</button>
+        </div>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 5. Les secteurs -->
+      <fieldset class="etape" data-etape="5">
+        <legend><h2 class="etape__question" tabindex="-1">Dans quel secteur&#160;?</h2></legend>
+        <p class="etape__aide" id="secteurs-aide">Jusqu’à quatre.</p>
+        <div class="pastilles" id="secteurs-choix" data-maximum="4"></div>
+        <label class="pastille pastille--peu-importe">
+          <input type="checkbox" id="peu-importe" />
+          <span>Peu importe</span>
+        </label>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 6. Où et quand -->
+      <fieldset class="etape" data-etape="6">
+        <legend><h2 class="etape__question" tabindex="-1">Où et quand&#160;?</h2></legend>
+        <p class="etape__aide">La ville d’où tu pars, et jusqu’où tu peux aller. Avant le CV, tu te connecteras pour retrouver tes réponses.</p>
+        <div class="champ ville">
+          <label for="ville">Ta ville</label>
+          <input
+            id="ville" name="ville" type="text" autocomplete="off" placeholder="Ex. Lyon ou 69003"
+            minlength="2" maxlength="120" role="combobox" aria-autocomplete="list"
+            aria-expanded="false" aria-controls="ville-liste"
+          />
+          <ul class="ville__liste" id="ville-liste" role="listbox" aria-label="Communes proposées" hidden></ul>
+        </div>
+        <div class="champ">
+          <span id="rayon-titre">Jusqu’à</span>
+          <div class="pastilles" role="radiogroup" aria-labelledby="rayon-titre">
+            {
+              RAYONS.map((rayon) => (
+                <label class="pastille">
+                  <input type="radio" name="rayon" value={rayon.valeur} checked={rayon.valeur === '25'} />
+                  <span>{rayon.libelle}</span>
+                </label>
+              ))
+            }
+          </div>
+        </div>
+        <div class="champ">
+          <span id="taille-titre">Taille des entreprises</span>
+          <div class="pastilles" role="radiogroup" aria-labelledby="taille-titre">
+            {
+              TAILLES.map((taille) => (
+                <label class="pastille">
+                  <input type="radio" name="taille" value={taille.id} checked={taille.id === 'toutes'} />
+                  <span>{taille.libelle}</span>
+                </label>
+              ))
+            }
+          </div>
+        </div>
+        <label class="champ">
+          <span>Disponible à partir de</span>
+          <input name="disponibilite" type="month" />
+        </label>
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="button" class="suivant" data-suivant>Continuer</button></div>
+      </fieldset>
+
+      <!-- 7. Le CV et la personne -->
+      <fieldset class="etape" data-etape="7">
+        <legend><h2 class="etape__question" tabindex="-1">Ton CV, et toi en deux mots.</h2></legend>
+        <p class="etape__aide">
+          {supabaseConfigured
+            ? 'Le fichier sera déposé dans ton espace privé seulement après ta confirmation.'
+            : 'Pour ce prototype, le fichier reste sur cet appareil. Il n’est ni téléversé, ni analysé, ni conservé.'}
+        </p>
+
+        <label class="depot" for="cv">
+          <span class="depot__action">Choisir mon CV</span>
+          <span class="depot__etat" id="cv-etat">PDF ou Word · 5 Mo maximum</span>
+          <input
+            id="cv"
+            name="cv"
+            type="file"
+            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          />
+        </label>
+
+        <label class="champ">
+          <span>Ton prénom</span>
+          <input name="prenom" type="text" autocomplete="given-name" minlength="2" maxlength="60" />
+        </label>
+        <label class="champ">
+          <span>Ton profil, en une ou deux phrases</span>
+          <textarea
+            name="profil"
+            rows="3"
+            minlength="20"
+            maxlength="500"
+            placeholder="Ex. En BTS commerce, j’ai vendu en boutique pendant deux étés."
+          ></textarea>
+          <small>Des faits simples. Ta lettre s’appuie d’abord sur ton CV, puis sur cette phrase s’il est illisible. Une IA (DeepSeek, en Chine) peut l’écrire, sans ton nom ni tes coordonnées.</small>
+        </label>
+        <label class="champ">
+          <span>Trois compétences au plus</span>
+          <input name="competences" type="text" placeholder="Ex. négociation, Excel, anglais" />
+          <small>Sépare-les par des virgules.</small>
+        </label>
+        <label class="confirmation">
+          <input name="majeur" type="checkbox" />
+          <span>J’ai 18 ans ou plus et je cherche en France.</span>
+        </label>
+
+        <p class="etape__erreur" role="alert"></p>
+        <div class="etape__suite"><button type="submit" class="suivant">Relire ma recherche</button></div>
+      </fieldset>
+    </form>
+
+    <section class="recapitulatif" id="recapitulatif" aria-labelledby="recap-titre" hidden>
+      <h2 id="recap-titre" tabindex="-1">Voilà ce que tu nous donnes.</h2>
+      <dl>
+        <div><dt>Tu cherches</dt><dd id="recap-contrat"></dd></div>
+        <div><dt>Niveau</dt><dd id="recap-niveau"></dd></div>
+        <div><dt>Domaines</dt><dd id="recap-familles"></dd></div>
+        <div><dt>Métiers</dt><dd id="recap-metiers"></dd></div>
+        <div><dt>Secteurs</dt><dd id="recap-secteurs"></dd></div>
+        <div><dt>Zone</dt><dd id="recap-zone"></dd></div>
+        <div><dt>Taille</dt><dd id="recap-taille"></dd></div>
+        <div><dt>Disponible</dt><dd id="recap-disponibilite"></dd></div>
+        <div><dt>Prénom</dt><dd id="recap-prenom"></dd></div>
+        <div><dt>Profil</dt><dd id="recap-profil"></dd></div>
+        <div><dt>Points forts</dt><dd id="recap-competences"></dd></div>
+        <div><dt>CV</dt><dd id="recap-cv"></dd></div>
+      </dl>
+      <p class="recapitulatif__limite">
+        L’étape suivante cherchera les entreprises de ces secteurs dans ta zone,
+        uniquement celles qui emploient, et expliquera chaque résultat.
+      </p>
+      <div class="recapitulatif__actions">
+        <button type="button" id="modifier">Modifier</button>
+        <button type="button" id="confirmer">Confirmer</button>
+      </div>
+      <p class="recapitulatif__etat" id="confirmation-etat" role="status" aria-live="polite"></p>
+      <a class="recapitulatif__connexion" id="connexion-lien" href="/connexion?retour=dossier" hidden>
+        Me connecter pour enregistrer ce dossier
+      </a>
+    </section>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../lib/supabase'
+  import {
+    CONTRATS,
+    NIVEAUX,
+    FAMILLES,
+    TAILLES,
+    metiersProposes,
+    secteursProposes,
+    secteursPeuImporte,
+  } from '../donnees/questionnaire.js'
+  import { CLE_BROUILLON, lireBrouillon, decoderBrouillon } from '../lib/dossier-transfert.js'
+
+  const TOTAL = 7
+  const form = document.querySelector<HTMLFormElement>('#cadrage')
+  const progression = document.querySelector<HTMLElement>('#progression')
+  const barre = document.querySelector<HTMLElement>('#progression-barre')
+  const compte = document.querySelector<HTMLElement>('#compte')
+  const retour = document.querySelector<HTMLButtonElement>('#retour')
+  const etapes = [...document.querySelectorAll<HTMLFieldSetElement>('fieldset.etape')]
+  const metiersChoix = document.querySelector<HTMLElement>('#metiers-choix')
+  const metierLibre = document.querySelector<HTMLInputElement>('#metier-libre')
+  const metierAjouter = document.querySelector<HTMLButtonElement>('#metier-ajouter')
+  const secteursChoix = document.querySelector<HTMLElement>('#secteurs-choix')
+  const secteursAide = document.querySelector<HTMLElement>('#secteurs-aide')
+  const peuImporte = document.querySelector<HTMLInputElement>('#peu-importe')
+  const fichier = document.querySelector<HTMLInputElement>('#cv')
+  const fichierEtat = document.querySelector<HTMLElement>('#cv-etat')
+  const recapitulatif = document.querySelector<HTMLElement>('#recapitulatif')
+  const modifier = document.querySelector<HTMLButtonElement>('#modifier')
+  const confirmer = document.querySelector<HTMLButtonElement>('#confirmer')
+  const confirmationEtat = document.querySelector<HTMLElement>('#confirmation-etat')
+  const connexionLien = document.querySelector<HTMLAnchorElement>('#connexion-lien')
+
+  const typesAcceptes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ]
+  const tailleMax = 5 * 1024 * 1024
+  const libellesRayon: Record<string, string> = {
+    '10': '10 km',
+    '25': '25 km',
+    '50': '50 km',
+    nationwide: 'France entière',
+  }
+
+  // L'ordre des métiers compte : le premier est celui que la lettre emploie.
+  let ordreMetiers: string[] = []
+  const metiersEcrits = new Set<string>()
+  let courante = 1
+
+  // Seules les réponses de cadrage traversent la connexion. Le CV, le prénom,
+  // le texte libre et les compétences ne sont jamais placés dans le navigateur.
+  function enregistrerBrouillon() {
+    try {
+      localStorage.setItem(CLE_BROUILLON, JSON.stringify({
+        creeLe: Date.now(),
+        contrat: valeur('contrat'),
+        niveau: valeur('niveau'),
+        familles: famillesChoisies(),
+        metiers: ordreMetiers,
+        metiersEcrits: [...metiersEcrits],
+        secteurs: coches(secteursChoix),
+        peuImporte: Boolean(peuImporte?.checked),
+        ville: valeur('ville'),
+        rayon: valeur('rayon'),
+        taille: valeur('taille'),
+        disponibilite: valeur('disponibilite'),
+      }))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function restaurerBrouillon() {
+    try {
+      const brut = localStorage.getItem(CLE_BROUILLON)
+      if (!brut) return false
+      const dossier = lireBrouillon(brut)
+      if (!dossier) {
+        localStorage.removeItem(CLE_BROUILLON)
+        return false
+      }
+      const choisir = (nom: string, valeurs: unknown) => {
+        const choix = new Set(Array.isArray(valeurs) ? valeurs : [valeurs])
+        for (const input of form?.querySelectorAll<HTMLInputElement>(`input[name="${nom}"]`) || []) {
+          input.checked = choix.has(input.value)
+        }
+      }
+      choisir('contrat', dossier.contrat)
+      choisir('niveau', dossier.niveau)
+      choisir('familles', dossier.familles)
+      metiersEcrits.clear()
+      for (const metier of Array.isArray(dossier.metiersEcrits) ? dossier.metiersEcrits.slice(0, 3) : []) {
+        if (typeof metier === 'string' && metier.length <= 120) metiersEcrits.add(metier)
+      }
+      ordreMetiers = Array.isArray(dossier.metiers)
+        ? dossier.metiers.filter((m: unknown) => typeof m === 'string').slice(0, 3) : []
+      rendreMetiers()
+      rendreSecteurs()
+      choisir('secteurs', dossier.secteurs)
+      if (peuImporte) peuImporte.checked = dossier.peuImporte === true
+      choisir('rayon', dossier.rayon)
+      choisir('taille', dossier.taille)
+      for (const nom of ['ville', 'disponibilite']) {
+        const input = form?.elements.namedItem(nom) as HTMLInputElement | null
+        if (input && typeof dossier[nom] === 'string') input.value = dossier[nom].slice(0, 120)
+      }
+      appliquerMaximum(form?.querySelector<HTMLElement>('input[name="familles"]')?.closest('.pastilles') || null)
+      appliquerMaximum(secteursChoix)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const valeur = (nom: string) =>
+    String(new FormData(form as HTMLFormElement).get(nom) || '').trim()
+  const coches = (conteneur: Element | null) =>
+    [...(conteneur?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked') ?? [])].map((i) => i.value)
+  const famillesChoisies = () =>
+    [...(form?.querySelectorAll<HTMLInputElement>('input[name="familles"]:checked') ?? [])].map((i) => i.value)
+
+  // Un métier suggéré s'écrit avec une majuscule à l'écran, mais entre dans une
+  // phrase dans la lettre : « en tant que commercial ». Un métier écrit par la
+  // personne est gardé tel quel.
+  const enPhrase = (metier: string) =>
+    metiersEcrits.has(metier) ? metier : metier.charAt(0).toLocaleLowerCase('fr') + metier.slice(1)
+
+  function erreur(etape: number, message: string) {
+    const zone = etapes[etape - 1]?.querySelector<HTMLElement>('.etape__erreur')
+    if (zone) zone.textContent = message
+    return !message
+  }
+
+  // — Plafonds : trois domaines, trois métiers, quatre secteurs. Au plafond,
+  //   les cases restantes se grisent au lieu de refuser le clic en silence. —
+  function appliquerMaximum(conteneur: HTMLElement | null) {
+    if (!conteneur) return
+    const maximum = Number(conteneur.dataset.maximum || 0)
+    const cases = [...conteneur.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    const pleines = cases.filter((c) => c.checked).length >= maximum
+    for (const c of cases) c.disabled = pleines && !c.checked
+  }
+
+  function pastille(nom: string, valeurCase: string, libelle: string, coche: boolean) {
+    const label = document.createElement('label')
+    label.className = 'pastille'
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.name = nom
+    input.value = valeurCase
+    input.checked = coche
+    const texte = document.createElement('span')
+    texte.textContent = libelle
+    label.append(input, texte)
+    return label
+  }
+
+  function rendreMetiers() {
+    if (!metiersChoix) return
+    const proposes = metiersProposes(famillesChoisies())
+    const tous = [...new Set([...proposes, ...metiersEcrits])]
+    ordreMetiers = ordreMetiers.filter((m) => tous.includes(m))
+    metiersChoix.replaceChildren(
+      ...tous.map((m) => pastille('metiers', m, m, ordreMetiers.includes(m))),
+    )
+    appliquerMaximum(metiersChoix)
+  }
+
+  function rendreSecteurs() {
+    if (!secteursChoix) return
+    const familles = famillesChoisies()
+    const avant = new Set(coches(secteursChoix))
+    const proposes = secteursProposes(familles)
+    secteursChoix.replaceChildren(
+      ...proposes.map((s) => pastille('secteurs', s.id, s.libelle, avant.has(s.id))),
+    )
+    const transverse = FAMILLES.some((f) => familles.includes(f.id) && f.transverse)
+    if (secteursAide) {
+      secteursAide.textContent = transverse
+        ? 'Par exemple, commercial dans l’industrie ou dans le médical. Jusqu’à quatre.'
+        : 'Le type d’employeur que tu vises. Jusqu’à quatre.'
+    }
+    appliquerMaximum(secteursChoix)
+  }
+
+  metiersChoix?.addEventListener('change', (evenement) => {
+    const cible = evenement.target as HTMLInputElement
+    if (cible.checked) ordreMetiers.push(cible.value)
+    else ordreMetiers = ordreMetiers.filter((m) => m !== cible.value)
+    appliquerMaximum(metiersChoix)
+    erreur(4, '')
+  })
+
+  function ajouterMetier() {
+    const saisie = metierLibre?.value.replace(/\s+/g, ' ').trim() || ''
+    if (saisie.length < 2) return erreur(4, 'Écris au moins deux lettres.')
+    if (ordreMetiers.length >= 3) return erreur(4, 'Trois métiers au plus. Retire-en un pour ajouter celui-ci.')
+    metiersEcrits.add(saisie)
+    if (!ordreMetiers.includes(saisie)) ordreMetiers.push(saisie)
+    if (metierLibre) metierLibre.value = ''
+    rendreMetiers()
+    erreur(4, '')
+  }
+  metierAjouter?.addEventListener('click', ajouterMetier)
+  metierLibre?.addEventListener('keydown', (evenement) => {
+    if (evenement.key === 'Enter') {
+      evenement.preventDefault()
+      ajouterMetier()
+    }
+  })
+
+  form?.querySelector('input[name="familles"]')?.closest('.pastilles')?.addEventListener('change', (evenement) => {
+    appliquerMaximum(evenement.currentTarget as HTMLElement)
+    erreur(3, '')
+  })
+
+  // « Peu importe » exclut les autres choix, et réciproquement.
+  secteursChoix?.addEventListener('change', () => {
+    if (coches(secteursChoix).length && peuImporte) peuImporte.checked = false
+    appliquerMaximum(secteursChoix)
+    erreur(5, '')
+  })
+  peuImporte?.addEventListener('change', () => {
+    if (!peuImporte.checked || !secteursChoix) return
+    for (const c of secteursChoix.querySelectorAll<HTMLInputElement>('input')) c.checked = false
+    appliquerMaximum(secteursChoix)
+    erreur(5, '')
+  })
+
+  // — Validation d'une étape avant de passer à la suivante. —
+  function fichierValide() {
+    const document = fichier?.files?.[0]
+    if (!document || !fichierEtat) return false
+    const extensionValide = /\.(pdf|docx?)$/i.test(document.name)
+    if ((!typesAcceptes.includes(document.type) && !extensionValide) || document.size > tailleMax) {
+      fichierEtat.textContent = 'Fichier refusé · PDF ou Word, 5 Mo maximum'
+      return false
+    }
+    fichierEtat.textContent = `${document.name} · ${(document.size / 1024 / 1024).toFixed(1)} Mo`
+    return true
+  }
+  fichier?.addEventListener('change', () => {
+    fichierValide()
+    erreur(7, '')
+  })
+
+  const competences = () =>
+    valeur('competences').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 3)
+
+  function etapeValide(numero: number) {
+    switch (numero) {
+      case 1: return erreur(1, valeur('contrat') ? '' : 'Choisis ce que tu cherches.')
+      case 2: return erreur(2, valeur('niveau') ? '' : 'Choisis ton niveau d’études.')
+      case 3: return erreur(3, famillesChoisies().length ? '' : 'Choisis au moins un domaine.')
+      case 4: return erreur(4, ordreMetiers.length ? '' : 'Choisis ou écris au moins un métier.')
+      case 5:
+        return erreur(5, coches(secteursChoix).length || peuImporte?.checked
+          ? '' : 'Choisis au moins un secteur, ou « Peu importe ».')
+      case 6: {
+        const dispo = valeur('disponibilite')
+        if (valeur('ville').length < 2) return erreur(6, 'Indique ta ville.')
+        if (!/^\d{4}-\d{2}$/.test(dispo)) return erreur(6, 'Indique à partir de quand tu es disponible.')
+        return erreur(6, '')
+      }
+      case 7: {
+        if (!fichierValide()) return erreur(7, 'Ajoute ton CV : PDF ou Word, 5 Mo maximum.')
+        if (valeur('prenom').length < 2) return erreur(7, 'Indique ton prénom.')
+        const profil = valeur('profil')
+        if (profil.length < 20 || profil.length > 500) return erreur(7, 'Décris ton profil en une ou deux phrases (20 caractères au moins).')
+        if (!competences().length) return erreur(7, 'Ajoute au moins une compétence concrète.')
+        if (!(form?.elements.namedItem('majeur') as HTMLInputElement)?.checked) {
+          return erreur(7, 'Confirme que tu as 18 ans ou plus et que tu cherches en France.')
+        }
+        return erreur(7, '')
+      }
+      default: return true
+    }
+  }
+
+  // — Navigation entre les étapes. —
+  function afficher(numero: number, focaliser = true) {
+    courante = Math.min(Math.max(numero, 1), TOTAL)
+    if (courante === 4) rendreMetiers()
+    if (courante === 5) rendreSecteurs()
+    etapes.forEach((etape, index) => {
+      etape.hidden = index + 1 !== courante
+    })
+    if (barre) barre.style.transform = `scaleX(${courante / TOTAL})`
+    if (compte) compte.textContent = `${courante}/${TOTAL}`
+    if (retour) retour.hidden = courante === 1
+    if (focaliser) {
+      window.scrollTo({ top: 0 })
+      etapes[courante - 1]?.querySelector<HTMLElement>('.etape__question')?.focus({ preventScroll: true })
+    }
+  }
+
+  async function suivante() {
+    if (!etapeValide(courante)) return
+    if (courante === 6) {
+      const client = getSupabaseClient()
+      if (client) {
+        const { data } = await client.auth.getSession()
+        if (!data.session) {
+          if (!enregistrerBrouillon()) {
+            erreur(6, 'Tes réponses ne peuvent pas être conservées sur cet appareil. Réessaie plus tard.')
+            return
+          }
+          window.location.assign('/connexion?retour=dossier')
+          return
+        }
+      }
+    }
+    afficher(courante + 1)
+  }
+
+  for (const bouton of document.querySelectorAll<HTMLButtonElement>('[data-suivant]')) {
+    bouton.addEventListener('click', suivante)
+  }
+  retour?.addEventListener('click', () => afficher(courante - 1))
+
+  // Un choix unique fait au doigt ou à la souris passe directement à la
+  // question suivante. Au clavier, non : les flèches changent la sélection, et
+  // avancer à chaque flèche rendrait le choix impossible.
+  let viaPointeur = false
+  for (const groupe of document.querySelectorAll<HTMLElement>('[data-avance-auto]')) {
+    groupe.addEventListener('pointerdown', () => { viaPointeur = true })
+    groupe.addEventListener('keydown', () => { viaPointeur = false })
+    groupe.addEventListener('change', () => {
+      const numero = courante
+      erreur(numero, '')
+      if (viaPointeur) window.setTimeout(() => { if (courante === numero) suivante() }, 220)
+      viaPointeur = false
+    })
+  }
+
+  // Avec JavaScript : une question à la fois.
+  if (form && progression) {
+    progression.hidden = false
+    form.classList.add('questionnaire--etapes')
+    const repriseDemandee = new URLSearchParams(window.location.search).get('reprise') === '1'
+    const repris = repriseDemandee && restaurerBrouillon()
+    if (repriseDemandee && !repris) {
+      const transfert = document.getElementById('reprise-transfert')
+      if (transfert) transfert.hidden = false
+    }
+    afficher(repris ? 7 : 1, false)
+  }
+
+  document.getElementById('importer-reprise')?.addEventListener('submit', (evenement) => {
+    evenement.preventDefault()
+    const saisie = document.getElementById('code-reprise') as HTMLTextAreaElement | null
+    const etat = document.getElementById('importer-reprise-etat')
+    const dossier = decoderBrouillon(saisie?.value || '')
+    if (!dossier) {
+      if (etat) etat.textContent = 'Ce code est invalide ou a expiré. Vérifie-le, ou recommence les questions.'
+      return
+    }
+    try {
+      localStorage.setItem(CLE_BROUILLON, JSON.stringify(dossier))
+    } catch {
+      if (etat) etat.textContent = 'Impossible de garder tes réponses sur cet appareil. Réessaie plus tard.'
+      return
+    }
+    if (!restaurerBrouillon()) {
+      if (etat) etat.textContent = 'Tes réponses ne peuvent pas être relues. Recommence les questions.'
+      return
+    }
+    const transfert = document.getElementById('reprise-transfert')
+    if (transfert) transfert.hidden = true
+    if (saisie) saisie.value = ''
+    afficher(7)
+  })
+
+  // — Récapitulatif. —
+  const libelle = (liste: { id: string; libelle: string }[], id: string) =>
+    liste.find((e) => e.id === id)?.libelle || id
+
+  function secteursRetenus() {
+    const familles = famillesChoisies()
+    return peuImporte?.checked ? secteursPeuImporte(familles) : coches(secteursChoix)
+  }
+
+  form?.addEventListener('submit', (evenement) => {
+    evenement.preventDefault()
+    // Entrée dans un champ d'une étape intermédiaire soumet tout le formulaire :
+    // ce doit être « question suivante », pas un récapitulatif à moitié vide.
+    if (courante < TOTAL && form?.classList.contains('questionnaire--etapes')) {
+      suivante()
+      return
+    }
+    if (!etapeValide(7) || !recapitulatif || !form) return
+    const familles = famillesChoisies()
+    const proposes = secteursProposes(familles)
+    const secteurs = peuImporte?.checked
+      ? (secteursRetenus().length ? 'Tous les secteurs de tes domaines' : 'Aucun secteur imposé')
+      : secteursRetenus().map((id) => libelle(proposes, id)).join(', ')
+    const disponibilite = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(`${valeur('disponibilite')}-01T00:00:00Z`))
+
+    const lignes: Record<string, string> = {
+      'recap-contrat': libelle(CONTRATS, valeur('contrat')),
+      'recap-niveau': libelle(NIVEAUX, valeur('niveau')),
+      'recap-familles': familles.map((id) => libelle(FAMILLES, id)).join(', '),
+      'recap-metiers': ordreMetiers.join(', '),
+      'recap-secteurs': secteurs,
+      'recap-zone': `${valeur('ville')} · ${libellesRayon[valeur('rayon')] || valeur('rayon')}`,
+      'recap-taille': libelle(TAILLES, valeur('taille')),
+      'recap-disponibilite': disponibilite,
+      'recap-prenom': valeur('prenom'),
+      'recap-profil': valeur('profil'),
+      'recap-competences': competences().join(', '),
+      'recap-cv': fichier?.files?.[0]?.name || '',
+    }
+    for (const [id, texte] of Object.entries(lignes)) {
+      const cible = document.getElementById(id)
+      if (cible) cible.textContent = texte
+    }
+    form.hidden = true
+    recapitulatif.hidden = false
+    window.scrollTo({ top: 0 })
+    recapitulatif.querySelector<HTMLElement>('h2')?.focus()
+  })
+
+  modifier?.addEventListener('click', () => {
+    if (!form || !recapitulatif) return
+    recapitulatif.hidden = true
+    form.hidden = false
+    afficher(1)
+  })
+
+  // — Enregistrement, inchangé dans son principe : le CV d'abord, puis le
+  //   profil, puis la recherche, et tout est défait si une étape échoue. —
+  confirmer?.addEventListener('click', async () => {
+    if (!confirmationEtat || !confirmer || !form || !fichier?.files?.[0]) return
+    const client = getSupabaseClient()
+    if (!client) {
+      confirmationEtat.textContent =
+        'Recherche prête. Aucune donnée n’a été envoyée : la connexion au stockage n’est pas encore configurée.'
+      confirmer.disabled = true
+      return
+    }
+
+    confirmer.disabled = true
+    confirmationEtat.textContent = 'Vérification de ta connexion…'
+    const { data: userData, error: userError } = await client.auth.getUser()
+    if (userError || !userData.user) {
+      confirmationEtat.textContent = 'Connecte-toi avant d’enregistrer ce dossier.'
+      enregistrerBrouillon()
+      if (connexionLien) connexionLien.hidden = false
+      confirmer.disabled = false
+      return
+    }
+
+    const document = fichier.files[0]
+    const extension = document.name.split('.').pop()?.toLowerCase() || 'pdf'
+    const typeParExtension: Record<string, string> = {
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }
+    const chemin = `${userData.user.id}/${crypto.randomUUID()}.${extension}`
+    confirmationEtat.textContent = 'Dépôt du CV dans ton espace privé…'
+    const { error: uploadError } = await client.storage
+      .from('cvs')
+      .upload(chemin, document, { contentType: typeParExtension[extension] || document.type, upsert: false })
+    if (uploadError) {
+      confirmationEtat.textContent = 'Le CV n’a pas pu être enregistré. Rien d’autre n’a été créé.'
+      confirmer.disabled = false
+      return
+    }
+
+    const familles = famillesChoisies()
+    const secteurs = secteursRetenus()
+    const proposes = secteursProposes(familles)
+    const metiers = ordreMetiers.map(enPhrase)
+    const rayon = valeur('rayon')
+    const { data: profil, error: profileError } = await client
+      .from('candidate_profiles')
+      .insert({
+        user_id: userData.user.id,
+        cv_path: chemin,
+        cv_original_name: document.name,
+        contract: valeur('contrat'),
+        education_level: valeur('niveau'),
+        job_families: familles,
+        target_role: metiers[0],
+        target_roles: metiers,
+        sectors: secteurs,
+        preferred_sector: secteurs.length
+          ? secteurs.map((id) => libelle(proposes, id)).join(', ').slice(0, 500)
+          : null,
+        city: valeur('ville'),
+        radius_km: rayon === 'nationwide' ? null : Number(rayon),
+        nationwide: rayon === 'nationwide',
+        company_size: valeur('taille'),
+        available_from: `${valeur('disponibilite')}-01`,
+        adult_confirmed: true,
+        first_name: valeur('prenom'),
+        profile_summary: valeur('profil'),
+        skills: competences(),
+      })
+      .select('id')
+      .single()
+
+    if (profileError || !profil) {
+      const { error: erreurRetrait } = await client.storage.from('cvs').remove([chemin])
+      confirmationEtat.textContent = erreurRetrait
+        ? 'Le dossier n’a pas été créé et le CV déposé n’a pas pu être retiré immédiatement. Contacte le support.'
+        : 'Le dossier n’a pas pu être créé. Le CV déposé a été supprimé.'
+      confirmer.disabled = false
+      return
+    }
+
+    const { data: recherche, error: searchError } = await client
+      .from('searches')
+      .insert({ user_id: userData.user.id, candidate_profile_id: profil.id, status: 'draft' })
+      .select('id')
+      .single()
+    if (searchError || !recherche) {
+      await client.from('candidate_profiles').delete().eq('id', profil.id)
+      await client.storage.from('cvs').remove([chemin])
+      confirmationEtat.textContent = 'La recherche n’a pas pu être créée. Le dossier a été annulé.'
+      confirmer.disabled = false
+      return
+    }
+
+    confirmationEtat.textContent = 'Dossier enregistré. Ouverture de la recherche…'
+    try { localStorage.removeItem(CLE_BROUILLON) } catch { /* Stockage indisponible. */ }
+    // `lancer=1` : « Confirmer » vaut demande de recherche. La page de recherche
+    // la démarre seule à l'arrivée, au lieu d'attendre un second clic sur un
+    // dossier tout juste créé. Le paramètre ne porte qu'une intention : le
+    // serveur (begin_search_run) reste seul juge d'un lancement ou d'un refus.
+    window.location.assign(`/app/recherche?id=${encodeURIComponent(recherche.id)}&lancer=1`)
+  })
+
+  // — Ville : suggestions du référentiel officiel des communes, par nom
+  //   (« par » → Paris) ou par code postal (« 83000 » → Toulon). Deux chiffres
+  //   proposent les communes du département. Le champ reste libre : le serveur
+  //   retrouve la commune par son nom, comme avant. —
+  const villeChamp = document.querySelector<HTMLInputElement>('#ville')
+  const villeListe = document.querySelector<HTMLUListElement>('#ville-liste')
+  if (villeChamp && villeListe) {
+    type Commune = { nom: string; codesPostaux?: string[]; codeDepartement?: string }
+    let requete: AbortController | null = null
+    let minuteur = 0
+    let choixActif = -1
+
+    const fermer = () => {
+      villeListe.hidden = true
+      villeListe.replaceChildren()
+      villeChamp.setAttribute('aria-expanded', 'false')
+      villeChamp.removeAttribute('aria-activedescendant')
+      choixActif = -1
+    }
+    const options = () => [...villeListe.querySelectorAll<HTMLLIElement>('[role="option"]')]
+    const surligner = (index: number) => {
+      const liste = options()
+      if (!liste.length) return
+      choixActif = (index + liste.length) % liste.length
+      liste.forEach((option, i) => option.setAttribute('aria-selected', String(i === choixActif)))
+      villeChamp.setAttribute('aria-activedescendant', liste[choixActif].id)
+      liste[choixActif].scrollIntoView({ block: 'nearest' })
+    }
+    const choisir = (nom: string) => {
+      villeChamp.value = nom
+      fermer()
+      villeChamp.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+
+    const chercher = async (saisie: string) => {
+      const url = new URL('https://geo.api.gouv.fr/communes')
+      url.searchParams.set('fields', 'nom,codesPostaux,codeDepartement')
+      url.searchParams.set('limit', '7')
+      if (/^\d{5}$/.test(saisie)) url.searchParams.set('codePostal', saisie)
+      else if (/^(\d{2}|2[AB])$/i.test(saisie)) {
+        url.searchParams.set('codeDepartement', saisie.toUpperCase())
+        url.searchParams.set('boost', 'population')
+      } else if (/^\d+$/.test(saisie)) return fermer()
+      else {
+        url.searchParams.set('nom', saisie)
+        url.searchParams.set('boost', 'population')
+      }
+      requete?.abort()
+      requete = new AbortController()
+      try {
+        const reponse = await fetch(url, { signal: requete.signal })
+        if (!reponse.ok) return fermer()
+        let communes = (await reponse.json()) as Commune[]
+        // Par département, l'API rend toutes les communes : les plus peuplées d'abord.
+        communes = communes.slice(0, 7)
+        if (!communes.length) return fermer()
+        villeListe.replaceChildren(...communes.map((commune, i) => {
+          const option = document.createElement('li')
+          option.id = `ville-option-${i}`
+          option.setAttribute('role', 'option')
+          option.setAttribute('aria-selected', 'false')
+          const code = /^\d{5}$/.test(saisie) ? saisie : commune.codesPostaux?.[0] || ''
+          const plus = !/^\d{5}$/.test(saisie) && (commune.codesPostaux?.length || 0) > 1 ? '…' : ''
+          const nom = document.createElement('span')
+          nom.textContent = commune.nom
+          const detail = document.createElement('span')
+          detail.className = 'ville__code'
+          detail.textContent = `${code}${plus}`
+          option.append(nom, detail)
+          // mousedown : choisi avant que le champ perde le focus.
+          option.addEventListener('mousedown', (evenement) => {
+            evenement.preventDefault()
+            choisir(commune.nom)
+          })
+          return option
+        }))
+        villeListe.hidden = false
+        villeChamp.setAttribute('aria-expanded', 'true')
+        choixActif = -1
+      } catch {
+        // Requête annulée par une frappe plus récente, ou API injoignable :
+        // le champ reste utilisable à la main.
+      }
+    }
+
+    villeChamp.addEventListener('input', () => {
+      window.clearTimeout(minuteur)
+      const saisie = villeChamp.value.trim()
+      if (saisie.length < 2) return fermer()
+      minuteur = window.setTimeout(() => chercher(saisie), 180)
+    })
+    villeChamp.addEventListener('keydown', (evenement) => {
+      if (villeListe.hidden) return
+      if (evenement.key === 'ArrowDown') { evenement.preventDefault(); surligner(choixActif + 1) }
+      else if (evenement.key === 'ArrowUp') { evenement.preventDefault(); surligner(choixActif - 1) }
+      else if (evenement.key === 'Enter' && choixActif >= 0) {
+        evenement.preventDefault()
+        choisir(options()[choixActif].firstElementChild?.textContent || villeChamp.value)
+      } else if (evenement.key === 'Escape') fermer()
+    })
+    villeChamp.addEventListener('blur', () => window.setTimeout(fermer, 120))
+  }
+</script>
+
+<style>
+  .app {
+    max-inline-size: 40rem;
+    margin-inline: auto;
+    padding: var(--e-6) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+  }
+
+  .visuellement-cache {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .reprise-transfert {
+    display: grid;
+    gap: var(--e-3);
+    margin-block-end: var(--e-6);
+    padding: var(--e-5);
+    border: var(--trait) solid var(--editorial-rule);
+    background: var(--editorial-paper);
+    line-height: 1.5;
+  }
+
+  .reprise-transfert[hidden] {
+    display: none;
+  }
+
+  .reprise-transfert h2 {
+    font-family: var(--f-editorial);
+    font-size: var(--fs-titre-2);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .reprise-transfert form {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  .reprise-transfert textarea {
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: var(--e-3);
+    border: var(--trait) solid var(--editorial-rule);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    overflow-wrap: anywhere;
+  }
+
+  .reprise-transfert button {
+    min-block-size: 48px;
+    padding: var(--e-3) var(--e-5);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .reprise-transfert :is(button, textarea):focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  /* — L'avancement : flèche, piste, compte. — */
+  .progression {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--e-3);
+    margin-block-end: var(--e-6);
+  }
+
+  .progression[hidden] {
+    display: none;
+  }
+
+  .progression__retour {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: transparent;
+    color: var(--editorial-ink);
+    cursor: pointer;
+  }
+
+  .progression__retour[hidden] {
+    visibility: hidden;
+    display: grid;
+  }
+
+  .progression__retour svg {
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+  }
+
+  .progression__retour path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .progression__piste {
+    block-size: 6px;
+    overflow: hidden;
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .progression__piste span {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--editorial-accent);
+    transform: scaleX(0.143);
+    transform-origin: left center;
+    transition: transform var(--t-etat) var(--courbe);
+  }
+
+  .progression__compte {
+    min-inline-size: 2.5rem;
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  .sans-script {
+    margin-block-end: var(--e-5);
+    font-size: 1rem;
+  }
+
+  /* — Une étape. — */
+  .etape {
+    display: grid;
+    gap: var(--e-4);
+    margin: 0 0 var(--e-8);
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .questionnaire--etapes .etape {
+    margin-block-end: 0;
+  }
+
+  .etape[hidden] {
+    display: none;
+  }
+
+  .etape legend {
+    padding: 0;
+  }
+
+  .etape__question {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.875rem, 7vw, 2.625rem);
+    font-weight: 650;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    outline: none;
+  }
+
+  .etape__aide {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .etape__erreur {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--editorial-ink);
+  }
+
+  .etape__erreur:empty {
+    display: none;
+  }
+
+  .etape__suite {
+    display: flex;
+    justify-content: flex-end;
+    padding-block-start: var(--e-2);
+  }
+
+  /* — Les grands choix : une carte ronde par option. — */
+  .options {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  .options--grille {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-block-size: 4.25rem;
+    padding: var(--e-3) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+    border-radius: 1rem;
+    background: var(--editorial-paper);
+    cursor: pointer;
+    transition:
+      border-color var(--t-reaction) var(--courbe),
+      background-color var(--t-reaction) var(--courbe);
+  }
+
+  .option--court {
+    min-block-size: 3.5rem;
+  }
+
+  .option__corps {
+    display: grid;
+    gap: 2px;
+  }
+
+  .option__titre {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .option__detail {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  /* — Les pastilles : choix multiples, rondes. — */
+  /* Les pastilles des métiers et des secteurs sont créées par le script :
+     elles ne portent pas l'attribut de portée d'Astro, et des styles scopés ne
+     les atteindraient pas. D'où :global(), limité à cette page. */
+  .pastilles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+  }
+
+  :global(.pastille) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding: var(--e-2) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    font-size: 1rem;
+    line-height: 1.3;
+    cursor: pointer;
+    transition:
+      border-color var(--t-reaction) var(--courbe),
+      background-color var(--t-reaction) var(--courbe);
+  }
+
+  :global(.pastille--peu-importe) {
+    justify-self: start;
+    border-style: dashed;
+  }
+
+  /* L'élément de formulaire reste le vrai contrôle, accessible au clavier et
+     aux lecteurs d'écran ; seule la carte qui l'entoure est dessinée. */
+  .option input,
+  :global(.pastille input) {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  .option:has(input:checked),
+  :global(.pastille:has(input:checked)) {
+    border: 2px solid var(--editorial-accent);
+    background: color-mix(in srgb, var(--editorial-accent) 8%, var(--editorial-paper));
+  }
+
+  .option:has(input:checked) {
+    padding-inline-start: calc(var(--e-5) - 1px);
+  }
+
+  :global(.pastille:has(input:checked)) {
+    padding-inline: calc(var(--e-4) - 1px);
+  }
+
+  .option:has(input:focus-visible),
+  :global(.pastille:has(input:focus-visible)) {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  :global(.pastille:has(input:disabled)) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .option:hover,
+    :global(.pastille:hover:not(:has(input:disabled))) {
+      border-color: var(--editorial-accent);
+    }
+  }
+
+  /* — Saisie libre du métier. — */
+  .ajout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--e-2);
+  }
+
+  /* — Champs. — */
+  .champ {
+    display: grid;
+    gap: var(--e-2);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .champ small {
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--editorial-ink-2);
+  }
+
+  .champ input,
+  .champ textarea,
+  .ajout input {
+    inline-size: 100%;
+    min-block-size: 48px;
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-weight: 400;
+  }
+
+  .champ textarea {
+    resize: vertical;
+    line-height: 1.5;
+  }
+
+  .champ input:focus-visible,
+  .champ textarea:focus-visible,
+  .ajout input:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 1px;
+    border-color: var(--editorial-accent);
+  }
+
+  /* — Ville : la liste s'ouvre sous le champ, par-dessus la suite. — */
+  .ville {
+    position: relative;
+  }
+
+  .ville__liste {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(100% + var(--e-1));
+    z-index: 5;
+    display: grid;
+    max-block-size: 18rem;
+    overflow-y: auto;
+    padding: var(--e-1);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--editorial-ink) 35%, transparent);
+  }
+
+  .ville__liste[hidden] {
+    display: none;
+  }
+
+  .ville__liste :global([role='option']) {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--e-3);
+    min-block-size: 44px;
+    padding: var(--e-2) var(--e-3);
+    border-radius: 0.5rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .ville__liste :global([role='option'][aria-selected='true']) {
+    background: color-mix(in srgb, var(--editorial-accent) 12%, var(--editorial-paper));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ville__liste :global([role='option']:hover) {
+      background: color-mix(in srgb, var(--editorial-accent) 8%, var(--editorial-paper));
+    }
+  }
+
+  .ville__liste :global(.ville__code) {
+    font-family: var(--f-mono);
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--editorial-ink-2);
+  }
+
+  /* — Dépôt du CV. — */
+  .depot {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: var(--e-2);
+    padding: var(--e-6) var(--e-4);
+    border: 2px dashed color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 1rem;
+    background: var(--editorial-paper);
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .depot input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .depot:has(input:focus-visible) {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  .depot__action {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: var(--e-5);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font-weight: 600;
+  }
+
+  .depot__etat {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  .confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--e-3);
+    min-block-size: 44px;
+    font-size: 1rem;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+
+  .confirmation input {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-block-start: 0.1rem;
+    accent-color: var(--editorial-accent);
+  }
+
+  /* — Boutons : ronds et bleus. — */
+  .suivant,
+  .ajout button,
+  .recapitulatif__actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 48px;
+    padding-inline: var(--e-6);
+    border: 0;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t-reaction) var(--courbe);
+  }
+
+  .ajout button {
+    padding-inline: var(--e-5);
+  }
+
+  #modifier {
+    border: 2px solid var(--editorial-accent);
+    background: transparent;
+    color: var(--editorial-accent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .suivant:hover,
+    .ajout button:hover,
+    #confirmer:hover {
+      background: var(--editorial-ink);
+    }
+  }
+
+  .suivant:focus-visible,
+  .ajout button:focus-visible,
+  .recapitulatif__actions button:focus-visible,
+  .progression__retour:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  /* — Récapitulatif. — */
+  .recapitulatif {
+    display: grid;
+    gap: var(--e-5);
+  }
+
+  /* Sans cette ligne, display: grid l'emporte sur l'attribut hidden et le
+     récapitulatif vide s'affichait sous la première question. */
+  .recapitulatif[hidden] {
+    display: none;
+  }
+
+  .recapitulatif h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.875rem, 7vw, 2.625rem);
+    font-weight: 650;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    outline: none;
+  }
+
+  .recapitulatif dl {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+  }
+
+  .recapitulatif dl > div {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: var(--e-3);
+    padding-block: var(--e-3);
+    border-block-end: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 18%, transparent);
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .recapitulatif dt {
+    color: var(--editorial-ink-2);
+  }
+
+  .recapitulatif dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .recapitulatif__limite,
+  .recapitulatif__etat {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .recapitulatif__etat:empty {
+    display: none;
+  }
+
+  .recapitulatif__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-3);
+  }
+
+  .recapitulatif__connexion {
+    justify-self: start;
+    font-weight: 600;
+    color: var(--editorial-accent);
+  }
+
+  @media (max-width: 26rem) {
+    .recapitulatif dl > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progression__piste span,
+    .option,
+    :global(.pastille) {
+      transition: none;
+    }
+  }
+</style>

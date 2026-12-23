@@ -1,0 +1,43 @@
+---
+// Conservation des paramètres de campagne jusqu'à l'inscription.
+//
+// AUCUN STOCKAGE. Les paramètres sont lus dans l'adresse courante et recopiés sur
+// les liens d'inscription, au chargement. C'est volontaire, et c'est ce qui rend
+// ce script exempt de consentement : rien n'est déposé sur l'appareil, rien n'est
+// envoyé, aucun identifiant n'est fabriqué. Un utm_source recopié dans un lien
+// n'est pas un traceur.
+//
+// Limite assumée : si le visiteur passe par une page légale et revient, les
+// paramètres sont perdus. Les conserver exigerait un stockage, donc un
+// consentement, donc de perdre l'attribution de ceux qui refusent — pour un
+// parcours qui tient en un écran et un clic.
+//
+// Tant que l'adresse d'inscription n'est pas fournie, les boutons pointent sur
+// une ancre interne : ce script les laisse alors intacts, il n'y a rien à
+// décorer.
+---
+
+<script>
+  const GARDES = [
+    'utm_source',
+    'utm_medium',
+    'utm_campaign',
+    'utm_content',
+    'utm_term',
+    'c',
+    'fbclid',
+    'ttclid',
+  ]
+
+  const entrants = new URLSearchParams(location.search)
+  const presents = GARDES.filter((k) => entrants.has(k))
+
+  for (const lien of presents.length ? document.querySelectorAll('a[data-inscription]') : []) {
+    const href = lien.getAttribute('href') || ''
+    // Une ancre interne n'a rien à recevoir : elle ne quitte pas la page.
+    if (href.startsWith('#')) continue
+    const cible = new URL(href, location.href)
+    for (const k of presents) cible.searchParams.set(k, entrants.get(k))
+    lien.setAttribute('href', cible.toString())
+  }
+</script>

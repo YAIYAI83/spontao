@@ -1,0 +1,192 @@
+---
+import Logo from './Logo.astro'
+---
+
+<section class="demo" aria-labelledby="demo-titre">
+  <div class="demo__interieur">
+  <div class="demo__texte">
+    <h2 id="demo-titre">
+      Tu vois tout <span class="surligneur surligneur--lecture">avant que ça parte.</span>
+    </h2>
+    <ul class="demo__points">
+      <li>
+        <svg class="demo__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>
+        Chaque entreprise, avec la raison de son choix.
+      </li>
+      <li>
+        <svg class="demo__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>
+        Le contact trouvé, et d’où vient son adresse.
+      </li>
+      <li>
+        <svg class="demo__coche" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 9.5 L7 14 L15.5 3.5"></path></svg>
+        Ta lettre, que tu corriges avant l’envoi.
+      </li>
+    </ul>
+  </div>
+
+  <figure class="telephone">
+    <div class="telephone__coque">
+      <div class="telephone__ecran" aria-hidden="true">
+        <Logo />
+      </div>
+    </div>
+  </figure>
+  </div>
+</section>
+
+<style>
+  .demo {
+    padding: var(--e-9) var(--marge);
+    background: var(--editorial-bg);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+  }
+
+  /* La grille vit à l'intérieur : borner la section elle-même laisserait voir
+     le fond de page sur les côtés, sur grand écran. */
+  .demo__interieur {
+    display: grid;
+    gap: var(--e-8);
+    justify-items: center;
+    max-inline-size: 72rem;
+    margin-inline: auto;
+  }
+
+  .demo__texte {
+    display: grid;
+    gap: var(--e-6);
+    justify-items: center;
+    max-inline-size: 32rem;
+    text-align: center;
+  }
+
+  .demo h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 9vw, 4.5rem);
+    font-weight: 650;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  .demo__points {
+    display: grid;
+    gap: var(--e-3);
+    text-align: start;
+  }
+
+  .demo__points li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+
+  .demo__coche {
+    flex: none;
+    inline-size: 1.1em;
+    block-size: 1.1em;
+    translate: 0 0.18em;
+  }
+
+  .demo__coche path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* — Le téléphone : une coque d'encre, un écran de papier. — */
+  .telephone {
+    display: grid;
+    gap: var(--e-4);
+    justify-items: center;
+    margin: 0;
+    inline-size: min(100%, 17rem);
+  }
+
+  .telephone__coque {
+    inline-size: 100%;
+    padding: 0.625rem;
+    border-radius: 2.75rem;
+    background: var(--editorial-ink);
+    box-shadow: 0 30px 50px -30px color-mix(in srgb, var(--editorial-ink) 70%, transparent);
+    rotate: -2deg;
+  }
+
+  .telephone__ecran {
+    position: relative;
+    display: grid;
+    place-content: center;
+    aspect-ratio: 9 / 19.5;
+    border-radius: 2.15rem;
+    background: var(--editorial-bg);
+    overflow: hidden;
+  }
+
+  /* Logo.astro le taille pour un en-tête ; ici, il est seul sur l'écran et
+     doit porter la même présence que la maquette d'origine — d'où la
+     sortie de la portée du composant pour le reprendre en plus grand. */
+  .telephone__ecran :global(.logo) {
+    font-size: 2.75rem;
+  }
+
+  /* L'encoche, pour que la forme se lise tout de suite comme un téléphone. */
+  .telephone__ecran::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0.7rem;
+    inset-inline-start: 50%;
+    inline-size: 5rem;
+    block-size: 1.35rem;
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-ink);
+    translate: -50% 0;
+    z-index: 1;
+  }
+
+  /* Le téléphone se pose au défilement, comme les feuilles de « Comment ça
+     part ». Il ne part jamais d'une opacité nulle. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .telephone__coque {
+        animation-name: poser-telephone;
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 80%;
+      }
+    }
+  }
+
+  @keyframes poser-telephone {
+    from {
+      translate: 0 var(--e-7);
+      rotate: 2deg;
+    }
+    to {
+      translate: 0 0;
+      rotate: -2deg;
+    }
+  }
+
+  @media (min-width: 56rem) {
+    .demo {
+      padding-block: var(--e-10);
+    }
+
+    .demo__interieur {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--e-9);
+    }
+
+    .demo__texte {
+      justify-items: start;
+      text-align: start;
+    }
+  }
+</style>

@@ -1,0 +1,492 @@
+---
+// Trois abonnements dans une seule carte, pas une grille de cartes : Pro au
+// milieu, surligné. Le prix ramené à l'adresse se lit sous chaque montant.
+//
+// Chaque coche dit « inclus » : seul ce que le code fait aujourd'hui y figure.
+// Les fonctions prévues mais non codées (relance, alertes, offres publiées)
+// ne sont plus rangées sous un prix : elles s'y lisaient comme achetées, et
+// les CGV les excluent (voir donnees/liens.js).
+//
+// La demande d'accès immédiat (L221-25) est une case distincte, non cochée,
+// sur cette page : sur Stripe, la seule case est l'acceptation des CGV. Le
+// bouton n'ouvre la page de paiement que si elle est cochée, et le serveur
+// garde ce texte avec sa date. Sans compte, la connexion passe d'abord, puis
+// le paiement reprend, la case telle que la personne l'avait laissée. Sans
+// JavaScript, le lien mène à Réglages, qui porte la même case.
+import Essai from './Essai.astro'
+import { formules, offreGratuite, TEXTE_ACCES_IMMEDIAT } from '../donnees/liens.js'
+
+const COCHE = 'M2.5 9.5 L7 14 L15.5 3.5'
+---
+
+<section class="prix" id="prix" aria-labelledby="prix-titre">
+  <div class="prix__interieur">
+    <h2 id="prix-titre">Paie au mois, arrête quand tu veux.</h2>
+    <p class="prix__essai">Explore gratuitement les entreprises, avec {offreGratuite.adresses} adresses trouvées offertes à l’inscription. Les offres payantes ne sont pas encore ouvertes.</p>
+
+    <article class="carte" aria-label="Les formules Spontao">
+      <ul class="formules">
+        {formules.map((formule) => (
+          <li class:list={['formule', { 'formule--recommandee': formule.recommande }]}>
+            <div class="formule__badge-espace">
+              {formule.recommande && <span class="formule__badge">Recommandé</span>}
+            </div>
+            <div class="formule__tete">
+              <h3>{formule.nom}</h3>
+              <p class="formule__prix">
+                <strong>{formule.prix}</strong>
+                <span>{formule.periode}</span>
+              </p>
+              <p class="formule__jour">{formule.parAdresse}</p>
+            </div>
+            <div class="formule__contenu">
+              <ul class="formule__inclus" aria-label={`Inclus dans ${formule.nom}`}>
+                {formule.details.map((detail) => (
+                  <li>
+                    <svg viewBox="0 0 18 18" aria-hidden="true"><path d={COCHE}></path></svg>
+                    <span>{detail}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div class="formule__pied">
+              <a class="formule__bouton" href={`/app/reglages?offre=${formule.id}#formule-titre`} data-offre={formule.id}>
+                Choisir {formule.nom}
+              </a>
+              <p class="formule__reponse" role="status" aria-live="polite"></p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <label class="prix__acces">
+        <input type="checkbox" id="prix-acces-immediat" />
+        <span>{TEXTE_ACCES_IMMEDIAT}</span>
+      </label>
+
+      <Essai class="carte__essai" />
+    </article>
+
+    <p class="prix__prudence">Le paiement n’est pas encore ouvert. Aucune réponse d’entreprise n’est garantie.</p>
+  </div>
+</section>
+
+<script>
+  import { getSupabaseClient } from '../lib/supabase'
+
+  // Un clic, puis Stripe. Le prix et le compte sont fixés par le serveur ;
+  // l'écran n'envoie que le nom de l'offre.
+  const client = getSupabaseClient()
+  const OFFRES = new Set(['essentiel', 'pro', 'premium'])
+  const REFUS: Record<string, string> = {
+    execution_immediate_requise: 'Coche d’abord la demande d’accès immédiat, sous les formules.',
+    paiement_non_ouvert: 'Le paiement n’est pas encore ouvert. Rien n’a été prélevé.',
+    paiement_deja_ouvert: 'Une page de paiement est déjà ouverte. Termine-la, ou réessaie dans 35 minutes.',
+    abonnement_deja_actif: 'Tu as déjà un abonnement. Pour changer de formule, résilie-le d’abord dans Réglages : tes adresses du mois restent à toi.',
+  }
+
+  // La case n'est jamais cochée d'office. Seul un aller-retour par la
+  // connexion la retrouve cochée, parce que la personne l'avait cochée avant.
+  const caseAcces = document.querySelector<HTMLInputElement>('#prix-acces-immediat')
+  const CLE_ACCES = 'spontao-acces-immediat'
+
+  async function payer(lien: HTMLAnchorElement) {
+    const offre = lien.dataset.offre || ''
+    const zone = lien.parentElement?.querySelector<HTMLElement>('.formule__reponse')
+    if (!client || !OFFRES.has(offre)) return window.location.assign(lien.href)
+    if (!caseAcces?.checked) {
+      if (zone) zone.textContent = REFUS.execution_immediate_requise
+      caseAcces?.focus()
+      return
+    }
+    const { data: session } = await client.auth.getSession()
+    // Sans compte, on se connecte d'abord ; le paiement s'ouvre au retour.
+    if (!session.session) {
+      try { sessionStorage.setItem(CLE_ACCES, '1') } catch { /* Au retour, la case sera à recocher. */ }
+      return window.location.assign(`/connexion?retour=achat-${offre}`)
+    }
+    lien.setAttribute('aria-disabled', 'true')
+    if (zone) zone.textContent = 'Ouverture de la page de paiement…'
+    const { data, error } = await client.functions.invoke('stripe-checkout', {
+      body: { offre, executionImmediate: caseAcces.checked },
+    })
+    const url = typeof data?.url === 'string' ? data.url : ''
+    if (!error && url.startsWith('https://checkout.stripe.com/')) {
+      // Réglages, au retour de Stripe, attend qu'une formule de plus apparaisse.
+      try {
+        const { count } = await client.from('pack_entitlements').select('id', { count: 'exact', head: true })
+        sessionStorage.setItem('spontaneo-pass-avant', String(count ?? 0))
+      } catch { /* Sans stockage, le retour attend sans pouvoir confirmer. */ }
+      return window.location.assign(url)
+    }
+    const code = error && typeof (error as any).context?.json === 'function'
+      ? (await (error as any).context.json().catch(() => ({}))).error : ''
+    lien.removeAttribute('aria-disabled')
+    if (zone) zone.textContent = REFUS[code] || 'Le paiement est indisponible pour le moment. Rien n’a été prélevé.'
+  }
+
+  const liens = [...document.querySelectorAll<HTMLAnchorElement>('.formule__bouton[data-offre]')]
+  for (const lien of liens) {
+    lien.addEventListener('click', (evenement) => {
+      evenement.preventDefault()
+      if (lien.getAttribute('aria-disabled') !== 'true') payer(lien)
+    })
+  }
+
+  // Retour de la connexion : l'offre choisie avant reprend là où elle s'était arrêtée.
+  const reprise = new URLSearchParams(window.location.search).get('achat')
+  const lienRepris = liens.find((lien) => lien.dataset.offre === reprise)
+  if (lienRepris) {
+    window.history.replaceState(null, '', '/#prix')
+    lienRepris.scrollIntoView({ block: 'center' })
+    let cochee = false
+    try {
+      cochee = sessionStorage.getItem(CLE_ACCES) === '1'
+      sessionStorage.removeItem(CLE_ACCES)
+    } catch { /* Stockage indisponible : la case reste à cocher. */ }
+    if (caseAcces && cochee) caseAcces.checked = true
+    payer(lienRepris)
+  }
+</script>
+
+<style>
+  .formule__bouton[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
+  .prix {
+    padding: var(--e-9) var(--marge);
+    background: var(--editorial-bg);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+  }
+
+  .prix__interieur {
+    display: grid;
+    gap: var(--e-6);
+    justify-items: center;
+  }
+
+  .prix h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.5rem, 9vw, 4.5rem);
+    font-weight: 650;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-align: center;
+  }
+
+  .prix__essai {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.1875rem, 2.4vw, 1.375rem);
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .carte {
+    display: grid;
+    gap: var(--e-5);
+    inline-size: min(100%, 60rem);
+    padding: var(--e-6);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 12%, transparent);
+    border-radius: 1.75rem;
+    background: var(--editorial-paper);
+    box-shadow: 0 30px 60px -40px color-mix(in srgb, var(--editorial-ink) 55%, transparent);
+  }
+
+  /* Les trois formules se lisent comme les colonnes d'un même tableau,
+     séparées par un filet, pas comme trois cartes. */
+  .formules {
+    display: grid;
+  }
+
+  .formule {
+    display: grid;
+    /* Quatre lignes nommées par leur rôle, pas des pistes automatiques : sans
+       ce tracé explicite, l'espace en trop de la colonne « Mensuel » (moins
+       de détails que les deux autres) se répartissait sur toutes ses lignes
+       à la fois — badge compris — au lieu de rester dans la liste, seule
+       assez élastique pour l'absorber sans déplacer ce qui l'entoure. */
+    grid-template-rows: auto auto 1fr auto;
+    align-content: start;
+    gap: var(--e-4);
+    padding: var(--e-5) var(--e-4);
+  }
+
+  .formule + .formule {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .formule--recommandee {
+    border-radius: 1.25rem;
+    background: color-mix(in srgb, var(--editorial-mark) 38%, var(--editorial-paper));
+  }
+
+  /* Le fond surligné suffit à séparer : pas de filet contre lui. */
+  .formule--recommandee,
+  .formule--recommandee + .formule {
+    border-block-start-color: transparent;
+  }
+
+  /* Réservé sur les trois colonnes, occupé sur une seule : sans cet espace
+     fixe, le badge de la colonne recommandée ajoutait sa hauteur au titre et
+     décalait son prix par rapport aux deux autres — un désalignement visible
+     au premier coup d'œil. Une hauteur constante, jamais un calcul après coup. */
+  .formule__badge-espace {
+    display: flex;
+    align-items: center;
+    min-block-size: 1.75rem;
+  }
+
+  .formule h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .formule__badge {
+    padding: 0 var(--e-2);
+    border-radius: var(--rayon-bouton);
+    /* Bleu, pas noir : le badge annonce la couleur du bouton plein de la même
+       colonne, un seul repère porté deux fois plutôt que deux repères isolés. */
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font-size: 0.875rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .formule__prix {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--e-2);
+  }
+
+  .formule__prix strong {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.75rem, 9vw, 3.5rem);
+    font-weight: 650;
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .formule__prix span,
+  .formule__jour {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--editorial-ink-2);
+  }
+
+  .formule__inclus {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .formule__inclus li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--e-3);
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .formule__inclus svg {
+    flex: none;
+    inline-size: 1.05em;
+    block-size: 1.05em;
+    translate: 0 0.16em;
+  }
+
+  .formule__inclus path {
+    fill: none;
+    stroke: var(--editorial-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* — Le choix. Chaque formule a son geste, pas un CTA générique en bas de
+     carte : au moment où le regard s'arrête sur un prix, l'action est là,
+     sous la main, pas à faire remonter les yeux plus bas. — */
+  .formule__pied {
+    display: grid;
+    align-self: end;
+    gap: var(--e-2);
+    padding-block-start: var(--e-1);
+  }
+
+  .formule__bouton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+    min-block-size: 48px;
+    padding: var(--e-2) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 30%, transparent);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--t-reaction) var(--courbe),
+      border-color var(--t-reaction) var(--courbe),
+      box-shadow var(--t-reaction) var(--courbe),
+      translate var(--t-reaction) var(--courbe);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .formule__bouton:not(:disabled):hover {
+      border-color: var(--editorial-ink);
+      background: color-mix(in srgb, var(--editorial-ink) 5%, var(--editorial-paper));
+    }
+  }
+
+  .formule__bouton:active:not(:disabled) {
+    translate: 0 1px;
+  }
+
+  .formule__bouton:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .formule__bouton:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 2px;
+  }
+
+  /* La formule recommandée porte le seul bouton plein de la carte : le pic
+     unique de la section, où « brille un peu plus » se mesure en contraste
+     réel, pas en effet. Même relief que le bouton d'essai (liseré haut clair,
+     ombre décalée dans sa propre couleur) : un seul langage de bouton plein
+     sur tout le site, jamais deux. */
+  .formule--recommandee .formule__bouton {
+    border-color: transparent;
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 28%, transparent),
+      0 14px 26px -16px color-mix(in srgb, var(--editorial-accent) 80%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .formule--recommandee .formule__bouton:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+      border-color: transparent;
+      translate: 0 -1px;
+      box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 28%, transparent),
+        0 18px 30px -16px color-mix(in srgb, var(--editorial-accent) 90%, transparent);
+    }
+  }
+
+  .formule--recommandee .formule__bouton:active:not(:disabled) {
+    translate: 0 1px;
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 20%, transparent),
+      0 6px 14px -12px color-mix(in srgb, var(--editorial-accent) 80%, transparent);
+  }
+
+  .formule__reponse {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--editorial-ink-2);
+  }
+
+  .formule__reponse:empty {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .formule__bouton,
+    .formule--recommandee .formule__bouton {
+      transition: none;
+    }
+
+    .formule__bouton:active,
+    .formule--recommandee .formule__bouton:hover,
+    .formule--recommandee .formule__bouton:active {
+      translate: none;
+    }
+  }
+
+  @media (min-width: 56rem) {
+    .formules {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .formule + .formule {
+      border-block-start: 0;
+      border-inline-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+    }
+
+    .formule--recommandee,
+    .formule--recommandee + .formule {
+      border-inline-start-color: transparent;
+    }
+  }
+
+  /* La liste de ce qui est inclus occupe la ligne élastique de la grille :
+     elle s'allonge sans déplacer le prix ni le bouton des colonnes voisines. */
+  .formule__contenu {
+    display: grid;
+    align-content: start;
+    gap: var(--e-4);
+  }
+
+  /* La demande d'accès immédiat : une case à part, lisible en entier, que
+     la personne coche elle-même avant tout bouton de paiement. */
+  .prix__acces {
+    display: flex;
+    gap: var(--e-3);
+    align-items: flex-start;
+    justify-self: center;
+    inline-size: min(100%, 40rem);
+    padding: var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 20%, transparent);
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+
+  .prix__acces input {
+    flex: none;
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+    margin-block-start: 0.1rem;
+    accent-color: var(--editorial-accent);
+  }
+
+  .carte :global(.carte__essai) {
+    justify-self: center;
+    inline-size: min(100%, 28rem);
+  }
+
+  .prix__prudence {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Sur téléphone, la marge de la carte cède la place au bouton : mesuré, à
+     2 rem de chaque côté, « Essayer gratuitement » se cassait en deux. */
+  @media (max-width: 30rem) {
+    .carte {
+      padding: var(--e-4) var(--e-3);
+    }
+  }
+
+  @media (min-width: 56rem) {
+    .prix {
+      padding-block: var(--e-10);
+    }
+  }
+</style>

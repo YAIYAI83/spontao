@@ -1,0 +1,195 @@
+---
+// Le seul appel à l'action de la page, et le seul endroit où son texte existe.
+// Le brief l'exige identique partout : le figer dans un composant rend la
+// divergence impossible, au lieu de compter sur la vigilance.
+//
+// Il porte son propre balisage plutôt que d'habiller Bouton.astro : la forme
+// ronde, la flèche et la hiérarchie des deux lignes demandaient une structure
+// que l'ancien bouton ne permettait pas.
+//
+// `data-inscription` marque le lien pour Utm.astro (paramètres de campagne
+// recopiés). Le clic n'est pas compté comme une inscription.
+// La classe `essai` est lue par BarreEssai.astro. Ni l'un ni l'autre ne change.
+import { liens } from '../donnees/liens.js'
+
+interface Props {
+  taille?: 'grand' | 'normal'
+  class?: string
+  id?: string
+}
+const { taille = 'grand', class: classe = '', id } = Astro.props
+---
+
+<a
+  href={liens.inscription}
+  id={id}
+  class:list={['essai', `essai--${taille}`, classe]}
+  data-inscription=""
+>
+  <span class="essai__textes">
+    <span class="essai__acte">Essayer gratuitement</span>
+    <span class="essai__tiret" aria-hidden="true"> — </span>
+    <span class="essai__offre">aperçu des entreprises</span>
+  </span>
+  <span class="essai__fleche" aria-hidden="true">
+    <svg viewBox="0 0 20 20"><path d="M4 10 H15.5 M10.5 5 L15.5 10 L10.5 15"></path></svg>
+  </span>
+</a>
+
+<style>
+  .essai {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+    font-family: var(--f-texte);
+    text-align: start;
+    text-decoration: none;
+    /* Du relief sans dégradé : un liseré clair en haut, comme une arête, et une
+       ombre décalée vers le bas, dans le bleu du bouton. */
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 28%, transparent),
+      0 14px 26px -14px color-mix(in srgb, var(--editorial-accent) 80%, transparent);
+    transition:
+      background-color var(--t-reaction) var(--courbe),
+      box-shadow var(--t-reaction) var(--courbe),
+      translate var(--t-reaction) var(--courbe);
+  }
+
+  .essai__textes {
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  .essai__acte {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .essai__offre {
+    font-weight: 400;
+  }
+
+  .essai__fleche {
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--editorial-paper);
+    color: var(--editorial-accent);
+  }
+
+  /* base.css plafonne les SVG à max-width: 100 % : sans effet ici, la pastille
+     donne déjà la taille. */
+  .essai__fleche svg {
+    inline-size: 45%;
+    block-size: 45%;
+    overflow: visible;
+    transition: translate var(--t-reaction) var(--courbe);
+  }
+
+  .essai__fleche path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* — Grand : deux lignes voulues, l'action puis l'offre, alignées à gauche,
+     la flèche à droite. — */
+  .essai--grand {
+    min-block-size: 4rem;
+    padding: var(--e-2) var(--e-2) var(--e-2) var(--e-6);
+  }
+
+  .essai--grand .essai__acte {
+    font-size: 1.1875rem;
+    line-height: 1.2;
+  }
+
+  .essai--grand .essai__offre {
+    font-size: 1rem;
+    line-height: 1.3;
+    opacity: 0.92;
+  }
+
+  .essai--grand .essai__tiret {
+    display: none;
+  }
+
+  .essai--grand .essai__fleche {
+    inline-size: 3rem;
+    block-size: 3rem;
+  }
+
+  /* — Normal : une ligne, pour l'en-tête. — */
+  .essai--normal {
+    min-block-size: 3rem;
+    padding: var(--e-1) var(--e-1) var(--e-1) var(--e-5);
+  }
+
+  .essai--normal .essai__textes {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .essai--normal .essai__acte,
+  .essai--normal .essai__tiret,
+  .essai--normal .essai__offre {
+    font-size: 1rem;
+  }
+
+  .essai--normal .essai__tiret,
+  .essai--normal .essai__offre {
+    opacity: 0.88;
+  }
+
+  .essai--normal .essai__fleche {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .essai:hover {
+      background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+      translate: 0 -1px;
+      box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 28%, transparent),
+        0 18px 30px -14px color-mix(in srgb, var(--editorial-accent) 90%, transparent);
+    }
+
+    .essai:hover .essai__fleche svg {
+      translate: 3px 0;
+    }
+  }
+
+  /* Un vrai enfoncement : le bouton descend, l'ombre se resserre. */
+  .essai:active {
+    translate: 0 1px;
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--editorial-paper) 20%, transparent),
+      0 6px 14px -10px color-mix(in srgb, var(--editorial-accent) 80%, transparent);
+  }
+
+  .essai:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .essai,
+    .essai__fleche svg {
+      transition: none;
+    }
+
+    .essai:hover,
+    .essai:active,
+    .essai:hover .essai__fleche svg {
+      translate: none;
+    }
+  }
+</style>

@@ -1,0 +1,97 @@
+---
+import '../styles/jetons.css'
+import '../styles/base.css'
+import DefsSVG from '../composants/DefsSVG.astro'
+import Consentement from '../composants/Consentement.astro'
+import Utm from '../composants/Utm.astro'
+
+interface Props {
+  titre: string
+  description: string
+  /** Écrit la campagne dans le document à la compilation, pour une route
+   *  pré-rendue comme /hiver/ qui n'a alors aucun JavaScript du tout. */
+  campagne?: 'hiver'
+}
+const { titre, description, campagne } = Astro.props
+---
+
+<!doctype html>
+<html lang="fr" data-campagne={campagne}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titre}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f3eedf" />
+
+    <!-- Partage. L'image doit etre une adresse ABSOLUE : Meta et TikTok
+         refusent une adresse relative. Elle n'est donc emise que lorsque
+         `site` est renseigne dans astro.config.mjs, ce qui suppose de
+         connaitre l'adresse de production. En attendant, aucune balise
+         mensongere n'est ecrite.
+         L'image elle-meme se compose a partir des SVG du site : voir
+         src/pages/partage.astro, a capturer en 1200 x 630. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:site_name" content="Spontao" />
+    <meta property="og:title" content={titre} />
+    <meta property="og:description" content={description} />
+    {
+      Astro.site && (
+        <>
+          <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
+          <meta property="og:image" content={new URL('/partage.png', Astro.site).href} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta name="twitter:card" content="summary_large_image" />
+          <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site).href} />
+        </>
+      )
+    }
+
+    <!-- Tant que le SIRET manque, les mentions légales ne sont pas complètes :
+         rien ne doit être indexé. À retirer à la mise en ligne réelle. -->
+    <meta name="robots" content="noindex, nofollow" />
+
+    <!-- Les deux polices du premier écran, et elles seules. Les variantes hors
+         premier écran sont chargées quand le navigateur les rencontre. -->
+    <link
+      rel="preload"
+      href="/fonts/newsreader.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/plex-mono-500.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+
+    {
+      /* La bascule de campagne. La sortie est statique : Astro.url.searchParams
+         est vide à la compilation, il faut donc lire l'adresse chez le visiteur.
+         Ces deux lignes ne touchent QUE la racine du document — un script de
+         <head> ne peut pas atteindre un nœud du corps, qui n'est pas encore
+         analysé — et elles sont bloquantes, donc exécutées avant toute peinture :
+         le CSS fait ensuite la bascule, sans scintillement ni saut de hauteur.
+         Sur une route pré-rendue comme /hiver/, l'attribut est déjà écrit et ce
+         script ne sert à rien : on ne l'émet pas. */
+      !campagne && (
+        <script is:inline>
+          if (new URLSearchParams(location.search).get('c') === 'hiver')
+          document.documentElement.dataset.campagne = 'hiver'
+        </script>
+      )
+    }
+  </head>
+  <body>
+    <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+    <DefsSVG />
+    <slot />
+    <Consentement />
+    <Utm />
+  </body>
+</html>

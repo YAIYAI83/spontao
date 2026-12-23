@@ -1,0 +1,155 @@
+---
+// Mise en page de lecture, pour les pages légales et de contact. Une seule
+// colonne à la mesure de --lisible, le liseré et l'en-tête du site, et rien de
+// décoratif : ces pages se lisent, elles ne se contemplent pas.
+import Base from './Base.astro'
+import EnTete from '../composants/EnTete.astro'
+
+interface Props {
+  titre: string
+  description: string
+  /** Étiquette sous le titre, par exemple « Gabarit à compléter ». */
+  mention?: string
+}
+const { titre, description, mention } = Astro.props
+---
+
+<Base titre={`${titre} — Spontao`} description={description}>
+  <EnTete />
+
+  <main id="contenu" class="texte" tabindex="-1">
+    <header class="texte__entete">
+      <h1>{titre}</h1>
+      {mention && <p class="etiquette">{mention}</p>}
+    </header>
+    <slot />
+  </main>
+</Base>
+
+<style>
+  /* Pages de lecture : une colonne, la police d'interface pour le texte, le
+     serif pour les titres, et les manques signalés au marqueur. */
+  .texte {
+    max-inline-size: var(--lisible);
+    margin-inline: auto;
+    padding: var(--e-7) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--editorial-ink);
+  }
+
+  .texte__entete {
+    display: grid;
+    justify-items: start;
+    gap: var(--e-3);
+    padding-block-end: var(--e-6);
+    margin-block-end: var(--e-6);
+    border-block-end: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .texte__entete h1 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.25rem, 7vw, 3.5rem);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+  }
+
+  /* La mention sous le titre : une étiquette ronde, pas une ligne en machine à
+     écrire. */
+  .texte__entete :global(.etiquette) {
+    padding: var(--e-1) var(--e-3);
+    border: 1.5px dashed color-mix(in srgb, var(--editorial-ink) 40%, transparent);
+    border-radius: var(--rayon-bouton);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--editorial-ink-2);
+  }
+
+  .texte :global(h2) {
+    margin-block: var(--e-7) var(--e-3);
+    font-family: var(--f-editorial);
+    font-size: 1.5rem;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .texte :global(p) {
+    margin-block-end: var(--e-4);
+  }
+
+  .texte :global(dl) {
+    display: grid;
+    margin-block-end: var(--e-5);
+    overflow: hidden;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.25rem;
+    background: var(--editorial-paper);
+  }
+
+  .texte :global(dt) {
+    padding: var(--e-3) var(--e-5) 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  .texte :global(dt:not(:first-child)) {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .texte :global(dd) {
+    margin: 0;
+    padding: var(--e-1) var(--e-5) var(--e-3);
+  }
+
+  .texte :global(ul) {
+    display: grid;
+    gap: var(--e-2);
+    margin-block-end: var(--e-4);
+    padding-inline-start: 0;
+  }
+
+  .texte :global(li) {
+    position: relative;
+    padding-inline-start: var(--e-5);
+  }
+
+  /* Une puce ronde bleue, petite : un repère, pas une icône. */
+  .texte :global(li)::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: var(--e-1);
+    inset-block-start: 0.7em;
+    inline-size: 0.4em;
+    block-size: 0.4em;
+    border-radius: 50%;
+    background: var(--editorial-accent);
+  }
+
+  .texte :global(a) {
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.2em;
+  }
+
+  /* Les valeurs que le fondateur doit encore fournir sont visibles comme telles,
+     et pas noyées dans le texte : une page légale incomplète ne doit pas pouvoir
+     être mise en ligne par inadvertance. Surlignées au marqueur. */
+  .texte :global(.afournir) {
+    padding: 0.05em var(--e-2);
+    border-radius: 0.4rem;
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    font-weight: 600;
+    box-decoration-break: clone;
+  }
+</style>

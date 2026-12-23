@@ -1,0 +1,153 @@
+---
+// L'image de partage, composée à partir des SVG du site — jamais une image
+// générée ni une photo. Cette page fait exactement 1200 × 630 px, le format
+// qu'attendent Meta et TikTok.
+//
+// Elle n'est pas rasterisée à la compilation, et c'est délibéré : rasteriser du
+// texte hors du navigateur demanderait d'installer les polices au niveau du
+// système ou d'embarquer un moteur de rendu, pour un fichier qui ne change
+// jamais. On capture cette page une fois, en 1200 × 630, et on dépose le résultat
+// dans public/partage.png.
+//
+// Rien ne référence partage.png tant que l'adresse de production n'est pas
+// renseignée dans astro.config.mjs : Base.astro n'émet les balises de partage
+// que si Astro.site existe, pour ne pas annoncer une image absente.
+import '../styles/jetons.css'
+import '../styles/base.css'
+import DefsSVG from '../composants/DefsSVG.astro'
+import Lisere from '../composants/Lisere.astro'
+import Logo from '../composants/Logo.astro'
+import Enveloppe from '../composants/Enveloppe.astro'
+import Tampon from '../composants/Tampon.astro'
+import { envoisParJourMin, envoisParJourMax } from '../donnees/liens.js'
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Image de partage — Spontao</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="Page de travail : la vignette de partage, à capturer en 1200 x 630." />
+  </head>
+  <body class="cadre-partage">
+    <DefsSVG />
+    <div class="vignette">
+      <Lisere hauteur={14} />
+      <div class="vignette__corps">
+        <div class="vignette__texte">
+          <Logo class="vignette__logo" />
+          <p class="vignette__titre">
+            <b>Tu valides,</b><b>elles partent</b><b>de ton Gmail.</b>
+          </p>
+          <p class="vignette__mention">
+            Adresses trouvées pour toi · {envoisParJourMin}&#160;à&#160;{envoisParJourMax}&#160;envois par jour selon ta formule
+          </p>
+        </div>
+        <div class="vignette__figure" aria-hidden="true">
+          <Enveloppe largeur={300} rotation={-3} cachet={true} class="vignette__env vignette__env--1" />
+          <Enveloppe largeur={216} rotation={-11} cachet={true} class="vignette__env vignette__env--2" />
+          <Enveloppe largeur={140} rotation={-17} cachet={true} class="vignette__env vignette__env--3" />
+          <Tampon taille={112} rotation={-7} mention="Par avion" class="vignette__cachet" />
+        </div>
+      </div>
+      <Lisere hauteur={14} />
+    </div>
+  </body>
+</html>
+
+<style>
+  .cadre-partage {
+    margin: 0;
+    background: var(--encre-2);
+  }
+
+  /* Exactement le format demandé. Aucune unité de fenêtre : la capture doit être
+     reproductible d'une machine à l'autre. */
+  .vignette {
+    inline-size: 1200px;
+    block-size: 630px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: var(--bg);
+    overflow: clip;
+  }
+
+  .vignette__corps {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding: 0 72px;
+  }
+
+  .vignette__texte {
+    display: grid;
+    gap: 28px;
+    justify-items: start;
+    /* Mesure : sans plafond, la ligne de mention debordait de sa colonne et
+       passait sous l'enveloppe de tete. Une enveloppe croise un filet, jamais un
+       glyphe — la regle vaut aussi pour la vignette. */
+    max-inline-size: 500px;
+  }
+
+  .vignette__titre {
+    font-family: var(--f-titre);
+    font-weight: 700;
+    /* 72 px et non 86 : mesure, « Tes candidatures » fait 6,942 em, soit 597 px
+       a 86 px pour une colonne de 528 px — le titre partait sur quatre lignes. */
+    font-size: 72px;
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+    color: var(--encre);
+  }
+
+  .vignette__titre b {
+    display: block;
+    font-weight: inherit;
+  }
+
+  .vignette__mention {
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    color: var(--encre-2);
+  }
+
+  /* La figure reprend l'axe de la page : les lettres montent à 45°, l'inclinaison
+     du liseré, et la dernière sort du cadre. */
+  .vignette__figure {
+    position: relative;
+    block-size: 100%;
+  }
+
+  /* :global() est obligatoire : une regle a portee de composant n'atteint pas
+     une classe passee a un composant enfant. Sans cela ces enveloppes restaient
+     dans le flux, empilees de la plus grande a la plus petite — exactement
+     l'inverse de la montee voulue. */
+  .vignette__figure :global(.vignette__env) {
+    position: absolute;
+  }
+
+  .vignette__figure :global(.vignette__env--1) {
+    inset-block-end: 24px;
+    inset-inline-start: 0;
+  }
+
+  .vignette__figure :global(.vignette__env--2) {
+    inset-block-end: 190px;
+    inset-inline-start: 206px;
+  }
+
+  .vignette__figure :global(.vignette__env--3) {
+    inset-block-end: 320px;
+    inset-inline-start: 376px;
+  }
+
+  .vignette__figure :global(.vignette__cachet) {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-start: -32px;
+  }
+</style>

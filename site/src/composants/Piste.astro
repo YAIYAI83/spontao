@@ -1,0 +1,106 @@
+---
+// La piste. Une seule bande, qui court à plat sous le bouton puis tourne et
+// grimpe à 45° pour sortir du cadre. Ce n'est pas un décor qui longe la
+// composition : le bord inférieur du bouton EST le bord supérieur de la bande,
+// et c'est la largeur du bouton qui fixe le point de virage. Retirez la piste et
+// le filet de marge descend vers rien, le bouton perd la raison de s'arrêter, et
+// la pile n'a plus de sol.
+//
+// Le motif est `#par-avion`, référencé — jamais redessiné. La bande est donc à
+// la même inclinaison et au même pas que le liseré de l'en-tête, parce que c'est
+// littéralement le même tracé.
+interface Props {
+  /** Longueur de la partie plate, en n'importe quelle longueur CSS. */
+  plat: string
+  /** Longueur de la montée. */
+  montee: string
+  class?: string
+}
+const { plat, montee, class: classe = '' } = Astro.props
+---
+
+<div class:list={['piste', classe]} style={`--plat:${plat}; --montee:${montee}`} aria-hidden="true">
+  <div class="piste__cadre piste__cadre--plat">
+    <svg class="piste__ruban" focusable="false">
+      <rect width="100%" height="100%" fill="url(#par-avion)"></rect>
+    </svg>
+  </div>
+  <div class="piste__cadre piste__cadre--montee">
+    <svg class="piste__ruban" focusable="false">
+      <rect width="100%" height="100%" fill="url(#par-avion)"></rect>
+    </svg>
+  </div>
+</div>
+
+<style>
+  .piste {
+    position: absolute;
+    /* La bande passe au-dessus de la zone du bouton : sans cela elle avalerait
+       les appuis. */
+    pointer-events: none;
+  }
+
+  .piste__cadre {
+    position: absolute;
+    block-size: var(--piste-h);
+    /* `clip` et non `hidden` : hidden ferait de ce cadre un conteneur de
+       défilement, et la chronologie de défilement du ruban ne se résoudrait
+       plus sur la racine. */
+    overflow: clip;
+  }
+
+  .piste__cadre--plat {
+    inset-block-start: 0;
+    /* Fond perdu à gauche : la piste vient de hors-champ, elle ne commence pas
+       à la marge. */
+    inset-inline-start: calc(-1 * var(--marge));
+    inline-size: calc(var(--plat) + var(--marge));
+  }
+
+  .piste__cadre--montee {
+    inset-block-start: 0;
+    inset-inline-start: var(--plat);
+    inline-size: var(--montee);
+    transform-origin: 0 0;
+    rotate: calc(-1 * var(--axe));
+  }
+
+  /* Le ruban est plus large que son cadre de deux tuiles du motif : on peut le
+     translater sans jamais découvrir un bord. */
+  .piste__ruban {
+    display: block;
+    block-size: 100%;
+    inline-size: calc(100% + 2 * var(--tuile));
+  }
+
+  /* La route avance avec le pouce. `scroll(root block)` et NON `view()` : la
+     piste est déjà dans le cadre au chargement, et une chronologie view()
+     démarrerait à une progression arbitraire — donc figée. scroll(root) vaut 0
+     à la première peinture.
+     48 px, c'est exactement deux tuiles de #par-avion : le raccord est
+     invisible. Les deux rubans partagent la chronologie et la plage, donc la
+     route avance d'un seul mouvement, à plat comme dans la montée. */
+  @supports (animation-timeline: scroll(root block)) {
+    @media (prefers-reduced-motion: no-preference) {
+      /* Longhands, et JAMAIS le raccourci « animation » : le minificateur replie
+         animation-timeline dans le raccourci — « animation: linear both rouler
+         scroll(root) » — forme que les navigateurs ne parsent pas. La
+         declaration devient invalide et l'animation disparait ENTIEREMENT, en
+         production seulement. Constate sur la sortie compilee, pas en
+         developpement. */
+      .piste__ruban {
+        animation-name: rouler;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 140svh;
+      }
+
+      @keyframes rouler {
+        to {
+          translate: calc(-2 * var(--tuile)) 0;
+        }
+      }
+    }
+  }
+</style>

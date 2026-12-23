@@ -1,0 +1,97 @@
+/* Source unique. Aucune couleur, taille, durée ou courbe n'est écrite ailleurs.
+   Une valeur en dur dans un composant est un défaut, pas un détail. */
+
+:root {
+  /* — Nouvelle identité éditoriale. Les anciens jetons restent temporairement
+       disponibles pour les sections encore en cours de refonte. — */
+  --editorial-bg: #f3eedf;
+  --editorial-paper: #fffdf7;
+  --editorial-ink: #171717;
+  --editorial-ink-2: #5b564d;
+  --editorial-accent: #2448ff;
+  --editorial-mark: #d8ff45;
+  --editorial-rule: #817a6c;
+
+  /* — Couleurs, nommées par leur rôle. La charte en autorise quatre ; les
+       variantes sont des mélanges d'encre, pas de nouvelles couleurs. — */
+  --bg: #e9eef5;
+  --papier: #fbfcfe;
+  --encre: #13235b;
+  --encre-2: color-mix(in srgb, var(--encre) 68%, var(--bg));
+  --rouge: #c8202a;
+  /* Rouge assombri à l'encre pour l'état survolé : pas une cinquième couleur,
+     un mélange des deux premières. */
+  --rouge-fonce: color-mix(in srgb, var(--rouge) 88%, var(--encre));
+  --filet: color-mix(in srgb, var(--encre) 15%, transparent);
+  --filet-fort: color-mix(in srgb, var(--encre) 30%, transparent);
+  /* Bordure d'un élément interactif : 3:1 mesuré, contrairement aux filets
+     décoratifs ci-dessus qui ne sont soumis à aucun seuil. */
+  --bord: color-mix(in srgb, var(--encre) 55%, var(--bg));
+  /* Encre très diluée : les tampons sont des empreintes usées, pas des aplats. */
+  --tampon: color-mix(in srgb, var(--rouge) 78%, transparent);
+  --tampon-encre: color-mix(in srgb, var(--encre) 55%, transparent);
+
+  /* — Familles. Une seule famille de texte, une monospace parce qu'il y a des
+       étiquettes, des dates et des prix à afficher. — */
+  --f-titre: 'Archivo', 'Archivo repli', system-ui, sans-serif;
+  --f-texte: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --f-editorial: 'Newsreader', Georgia, serif;
+
+  /* — Échelle typographique fluide, sans palier brutal. — */
+  --fs-etiquette: clamp(0.6875rem, 0.66rem + 0.14vw, 0.8125rem);
+  --fs-menu: clamp(0.8125rem, 0.79rem + 0.12vw, 0.875rem);
+  --fs-corps: clamp(1rem, 0.96rem + 0.22vw, 1.125rem);
+  --fs-chapeau: clamp(1.0625rem, 0.98rem + 0.52vw, 1.375rem);
+  --fs-titre-2: clamp(1.5rem, 1.1rem + 2vw, 2.25rem);
+  /* Les titres de section. Ils plafonnent à 44 px là où l'accroche monte à
+     72 px : le rapport de 1,6 garantit qu'aucune section ne dispute le pic à
+     l'accroche. Sans ce jeton ils héritaient de --fs-titre et sortaient à 84 px,
+     donc plus gros que le titre de la page. Mesuré au navigateur. */
+  --fs-titre-section: clamp(1.5rem, 1.1rem + 2vw, 2.75rem);
+  --fs-titre: clamp(2.375rem, 1.18rem + 8.2vw, 5.25rem);
+
+  /* — Espacement, base 4 px. Rien entre les valeurs, rien en dehors. — */
+  --e-1: 0.25rem;
+  --e-2: 0.5rem;
+  --e-3: 0.75rem;
+  --e-4: 1rem;
+  --e-5: 1.5rem;
+  --e-6: 2rem;
+  --e-7: 3rem;
+  --e-8: 4rem;
+  --e-9: 6rem;
+  --e-10: 8rem;
+
+  /* — Mouvement : trois durées, pas une de plus. Une seule courbe. — */
+  --t-reaction: 130ms;
+  --t-etat: 280ms;
+  --t-entree: 620ms;
+  --courbe: cubic-bezier(0.22, 0.68, 0.28, 1);
+  --cascade: 60ms;
+
+  /* — Formes. La charte plafonne à 4 px. — */
+  --rayon: 3px;
+  /* Boutons ronds, demandés le 23 septembre 2026. */
+  --rayon-bouton: 999px;
+  --trait: 1px;
+
+  /* — L'accroche. La grille dérive du liseré : une tuile de #par-avion fait la
+       gouttière, sa hauteur fait la piste, son inclinaison fait l'axe d'envol.
+       Retirez le liseré et la page perd son unité de mesure, sa bande et son
+       axe — c'est ce qui rend le motif structurel et non décoratif. — */
+  --tuile: 1.5rem;
+  --piste-h: 0.5rem;
+  --fs-titre-accroche: clamp(2.125rem, 12vw, 3rem);
+  --fs-titre-hiver: clamp(1.75rem, 10vw, 2.5rem);
+  /* Hauteur figée du bloc titre : identique dans les deux campagnes, donc rien
+     en dessous ne se déplace quand le titre change. */
+  --h-titre: 8.60625rem;
+
+  /* L'inclinaison réellement livrée par #par-avion, et la seule du site. */
+  --axe: 45deg;
+
+  /* — Gouttière et largeur de composition. — */
+  --marge: clamp(1.25rem, 1rem + 2.4vw, 3.5rem);
+  --lisible: 36rem;
+}

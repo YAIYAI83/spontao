@@ -1,0 +1,615 @@
+---
+// Réglages : ta formule, ton Gmail, tes données, ton compte.
+//
+// Les formules s'achètent par Stripe Checkout. Le serveur reste fermé tant que
+// STRIPE_CHECKOUT_ENABLED n'est pas vrai, et en mode test il n'accepte que les
+// comptes listés : les boutons existent, la vente n'est pas ouverte pour autant.
+// La demande d'accès immédiat (L221-25) est une case distincte, non cochée,
+// ici comme sur l'accueil : sur Stripe, la seule case est celle des CGV.
+// Gmail : on demande la seule portée d'envoi ; le retour de Google arrive ici
+// avec ?gmail=connected|refused|failed.
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+import { formules, offre, offreGratuite, TEXTE_ACCES_IMMEDIAT } from '../../donnees/liens.js'
+
+// Tout vient de liens.js, comme sur l'accueil et dans les CGV : un même nombre
+// n'est écrit qu'une fois. L'identifiant est celui qu'attend stripe-checkout.
+// Chaque formule est un abonnement Stripe, résiliable depuis le portail
+// (bouton plus bas).
+const GRATUIT = `${offreGratuite.adresses} adresses trouvées offertes à l’inscription, une seule fois, sans date limite. Jusqu’à ${offreGratuite.envoisParJour} envois par jour.`
+
+// Mot pour mot le texte que la base enregistre avec l'accord (migration 017,
+// enable_auto_send) : la personne accepte exactement ce qu'elle lit.
+const ACCORD_AUTO =
+  'J’autorise Spontao à envoyer chaque soir à 18 h, depuis ma boîte Gmail, les candidatures préparées le matin et que je n’ai pas annulées, dans la limite de mon plafond du jour. Je peux mettre en pause à tout moment.'
+---
+
+<Application titre="Réglages — Spontao" description="Ta formule, ton Gmail et ton compte." etat="Ton espace">
+  <main class="page-app reglages" id="contenu" tabindex="-1" data-configure={String(supabaseConfigured)}>
+    <header class="page-app__entete">
+      <h1>Réglages</h1>
+      <p id="sous-titre">{supabaseConfigured ? 'Chargement…' : 'Prototype local : rien n’est relié.'}</p>
+    </header>
+
+    <p class="retour-gmail" id="retour-gmail" role="status" hidden></p>
+
+    <section class="carte-app" aria-labelledby="formule-titre">
+      <h2 class="carte-app__titre" id="formule-titre">Ma formule</h2>
+      <p class="reglages__formule" id="formule-nom">Gratuit</p>
+      <p class="carte-app__texte" id="formule-detail">{GRATUIT}</p>
+      <label class="case-accord">
+        <input type="checkbox" id="achat-acces-immediat" />
+        <span>{TEXTE_ACCES_IMMEDIAT}</span>
+      </label>
+      <p class="carte-app__texte" id="zone-conseil" hidden></p>
+      <ul class="reglages__offres" aria-label="Formules">
+        {formules.map((formule) => (
+          <li>
+            <p><strong>{formule.nom}</strong> · {formule.prix} {formule.periode}</p>
+            <p>{formule.details.join(' · ')}</p>
+            <button class="bouton-app bouton-app--contour reglages__acheter" type="button" data-offre={formule.id}>
+              Choisir {formule.nom}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p class="carte-app__texte" id="achat-etat" role="status">Coche d’abord la demande d’accès immédiat, puis le bouton de ta formule : le paiement se fait sur Stripe. Chaque formule est prélevée tous les mois, jusqu’à ce que tu la résilies ici, en ligne.</p>
+      <div class="reglages__abonnement" id="abonnement" hidden>
+        <p class="carte-app__texte" id="abonnement-etat"></p>
+        <div class="actions-app">
+          <button class="bouton-app bouton-app--contour" type="button" id="abonnement-gerer">Gérer ou résilier mon abonnement</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="carte-app" aria-labelledby="gmail-titre">
+      <h2 class="carte-app__titre" id="gmail-titre">Gmail</h2>
+      <p class="carte-app__texte" id="gmail-etat">—</p>
+      <p class="carte-app__texte">Tes candidatures partent de ta propre adresse. Spontao demande la seule permission d’envoyer&#160;: il ne lit jamais ta boîte.</p>
+      <div class="actions-app">
+        <button class="bouton-app" type="button" id="gmail-connecter" hidden>Connecter mon Gmail</button>
+        <button class="bouton-app bouton-app--contour" type="button" id="gmail-deconnecter" hidden>Déconnecter Gmail</button>
+        <a class="bouton-app bouton-app--contour" id="retour-recherche" href="/app/pour-toi" hidden>Revenir à ma recherche</a>
+      </div>
+    </section>
+
+    <section class="carte-app" id="auto" aria-labelledby="auto-titre">
+      <h2 class="carte-app__titre" id="auto-titre">Mode automatique</h2>
+      <p class="carte-app__texte" id="auto-etat">Chaque matin, Spontao prépare ton lot du jour, {offre.lotAutomatique} candidatures au plus. Tu le vois toute la journée, tu peux l’annuler, et il part à 18 h.</p>
+      <ul class="auto__conditions" aria-label="Conditions pour l’activer">
+        <li id="auto-cond-lots">Deux lots validés à la main</li>
+        <li id="auto-cond-pass">Une formule Pro ou Premium en cours</li>
+        <li id="auto-cond-gmail">Gmail connecté</li>
+      </ul>
+      <label class="case-accord" id="auto-accord-zone" hidden>
+        <input type="checkbox" id="auto-accord" />
+        <span>{ACCORD_AUTO}</span>
+      </label>
+      <p class="carte-app__texte" id="auto-retour" role="status"></p>
+      <div class="actions-app">
+        <button class="bouton-app bouton-app--large" type="button" id="auto-activer" hidden disabled>Activer le mode automatique</button>
+        <button class="bouton-app bouton-app--contour" type="button" id="auto-pause" hidden>Mettre en pause</button>
+      </div>
+    </section>
+
+    <section class="carte-app" aria-labelledby="donnees-titre">
+      <h2 class="carte-app__titre" id="donnees-titre">Mes données</h2>
+      <p class="carte-app__texte">Télécharge tout ce que Spontao garde sur toi, ou supprime ton compte et ton CV.</p>
+      <div class="actions-app"><a class="bouton-app bouton-app--contour" href="/app/donnees">Exporter ou supprimer</a></div>
+    </section>
+
+    <section class="carte-app" aria-labelledby="compte-titre">
+      <h2 class="carte-app__titre" id="compte-titre">Mon compte</h2>
+      <p class="carte-app__texte" id="compte-email">—</p>
+      <div class="actions-app">
+        <button class="bouton-app bouton-app--contour" type="button" id="deconnexion" hidden>Se déconnecter</button>
+        <a class="bouton-app bouton-app--large" id="connexion" href="/connexion" hidden>Me connecter</a>
+      </div>
+    </section>
+  </main>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+  import { conseilFormule } from '../../lib/conseil-formule.js'
+
+  const client = getSupabaseClient()
+  const racine = document.querySelector<HTMLElement>('.reglages')
+  const texte = (id: string, valeur: string) => {
+    const cible = document.getElementById(id)
+    if (cible) cible.textContent = valeur
+  }
+  const bouton = (id: string) => document.getElementById(id) as HTMLButtonElement | null
+  const afficher = (id: string, visible: boolean) => {
+    const cible = document.getElementById(id)
+    if (cible) cible.hidden = !visible
+  }
+
+  // — Retour de Google : dire ce qui s'est passé, puis retirer le paramètre
+  //   pour qu'un rechargement ne le répète pas. —
+  const retour = new URLSearchParams(window.location.search).get('gmail')
+  const MESSAGES: Record<string, string> = {
+    connected: 'Gmail est connecté. Tes candidatures pourront partir de ton adresse.',
+    refused: 'Connexion annulée : tu n’as pas donné la permission d’envoyer. Rien n’a changé.',
+    scope: 'Google n’a pas transmis la permission d’envoyer. Recommence et coche la case « Envoyer des e-mails en votre nom ».',
+    failed: 'La connexion à Gmail n’a pas abouti. Réessaie dans un instant.',
+  }
+  if (retour && MESSAGES[retour]) {
+    texte('retour-gmail', MESSAGES[retour])
+    const zone = document.getElementById('retour-gmail')
+    if (zone) {
+      zone.hidden = false
+      zone.dataset.issue = retour
+    }
+    window.history.replaceState(null, '', '/app/reglages')
+  }
+  try {
+    const recherche = sessionStorage.getItem('spontaneo-recherche-id')
+    const lien = document.getElementById('retour-recherche') as HTMLAnchorElement | null
+    if (recherche && lien) {
+      lien.href = `/app/recherche?id=${encodeURIComponent(recherche)}`
+      lien.hidden = false
+    }
+  } catch {
+    // Stockage indisponible : pas de lien de retour, l'onglet « Pour toi » suffit.
+  }
+
+  // — Achat d'une formule. Le serveur fixe le prix ; l'écran n'envoie que l'offre. —
+  const boutonsAchat = [...document.querySelectorAll<HTMLButtonElement>('.reglages__acheter')]
+  const armerAchat = () => boutonsAchat.forEach((b) => { b.disabled = false })
+  const caseAcces = document.getElementById('achat-acces-immediat') as HTMLInputElement | null
+  const REFUS_ACHAT: Record<string, string> = {
+    execution_immediate_requise: 'Coche d’abord la demande d’accès immédiat, au-dessus des formules.',
+    paiement_non_ouvert: 'Le paiement n’est pas encore ouvert. Rien n’a été prélevé.',
+    paiement_deja_ouvert: 'Une page de paiement est déjà ouverte. Termine-la, ou réessaie dans 35 minutes.',
+    abonnement_deja_actif: 'Tu as déjà un abonnement. Pour changer de formule, résilie-le d’abord avec le bouton plus bas : les adresses du mois payé restent à toi jusqu’à sa fin.',
+    authorization_required: 'Connecte-toi d’abord à Spontao.',
+  }
+  for (const b of boutonsAchat) {
+    b.addEventListener('click', async () => {
+      if (!client) return
+      // La case n'est jamais cochée d'office : sans elle, aucune page de paiement.
+      if (!caseAcces?.checked) {
+        texte('achat-etat', REFUS_ACHAT.execution_immediate_requise)
+        caseAcces?.focus()
+        return
+      }
+      boutonsAchat.forEach((autre) => { autre.disabled = true })
+      texte('achat-etat', 'Ouverture de la page de paiement…')
+      const { data, error } = await client.functions.invoke('stripe-checkout', {
+        body: { offre: b.dataset.offre, executionImmediate: caseAcces.checked },
+      })
+      const url = typeof data?.url === 'string' ? data.url : ''
+      if (!error && url.startsWith('https://checkout.stripe.com/')) {
+        try {
+          sessionStorage.setItem('spontaneo-pass-avant', String((await chargerFormule()) ?? 0))
+        } catch { /* Sans stockage, le retour attend sans pouvoir confirmer. */ }
+        return window.location.assign(url)
+      }
+      const code = error && typeof (error as any).context?.json === 'function'
+        ? (await (error as any).context.json().catch(() => ({}))).error : ''
+      texte('achat-etat', REFUS_ACHAT[code] || 'Le paiement est indisponible pour le moment. Rien n’a été prélevé.')
+      armerAchat()
+    })
+  }
+
+  // Arrivée depuis les prix de l'accueil : l'offre choisie est mise en avant,
+  // mais rien ne part sans le clic ici.
+  const offreChoisie = new URLSearchParams(window.location.search).get('offre')
+  const boutonChoisi = boutonsAchat.find((b) => b.dataset.offre === offreChoisie)
+  if (boutonChoisi) {
+    boutonChoisi.closest('li')?.classList.add('est-choisie')
+    texte('achat-etat', 'Coche la demande d’accès immédiat, puis clique sur le bouton de ta formule pour ouvrir la page de paiement.')
+    window.history.replaceState(null, '', '/app/reglages')
+  }
+
+  // Retour de Stripe. La formule n'existe qu'une fois le webhook reçu : on relit
+  // la formule quelques fois au lieu d'annoncer un achat non confirmé.
+  const paiement = new URLSearchParams(window.location.search).get('paiement')
+  if (paiement === 'annule') {
+    texte('achat-etat', 'Paiement annulé. Rien n’a été prélevé.')
+    window.history.replaceState(null, '', '/app/reglages')
+  } else if (paiement === 'retour') {
+    texte('achat-etat', 'Paiement envoyé. Ta formule apparaît dès que Stripe l’a confirmé…')
+    window.history.replaceState(null, '', '/app/reglages')
+    let essais = 0
+    let avant: string | null = null
+    try { avant = sessionStorage.getItem('spontaneo-pass-avant') } catch { /* Stockage indisponible. */ }
+    const minuteur = window.setInterval(async () => {
+      essais += 1
+      const total = await chargerFormule()
+      if (avant !== null && typeof total === 'number' && total > Number(avant)) {
+        window.clearInterval(minuteur)
+        texte('achat-etat', 'Paiement confirmé : ta formule est active.')
+        return
+      }
+      if (essais >= 10) {
+        window.clearInterval(minuteur)
+        texte('achat-etat', 'Stripe n’a pas encore confirmé. Recharge la page dans une minute ; si rien n’apparaît, écris-nous.')
+      }
+    }, 3000)
+  }
+
+  // — Abonnement : état lu en base, résiliation par le portail Stripe. —
+  const STATUTS: Record<string, string> = {
+    active: 'actif', trialing: 'actif', past_due: 'paiement en retard', unpaid: 'impayé',
+    incomplete: 'paiement en attente', canceled: 'résilié', incomplete_expired: 'expiré', paused: 'en pause',
+  }
+  async function chargerAbonnement() {
+    if (!client) return
+    const { data } = await client.from('stripe_subscriptions')
+      .select('status,cancel_at_period_end,current_period_end')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    const zone = document.getElementById('abonnement')
+    if (!data || !zone) return
+    const fin = data.current_period_end
+      ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(data.current_period_end))
+      : ''
+    texte('abonnement-etat', data.cancel_at_period_end && fin
+      ? new Date(data.current_period_end) < new Date()
+        ? `Dernier abonnement terminé le ${fin}, sans autre prélèvement.`
+        : `Abonnement résilié : il s’arrête le ${fin}, sans autre prélèvement.`
+      : `Abonnement ${STATUTS[data.status] || data.status}${fin && data.status !== 'canceled' ? `, prochain renouvellement le ${fin}` : ''}.`)
+    zone.hidden = false
+  }
+  bouton('abonnement-gerer')?.addEventListener('click', async () => {
+    const cible = bouton('abonnement-gerer')
+    if (!client || !cible) return
+    cible.disabled = true
+    const { data, error } = await client.functions.invoke('stripe-portal', { body: {} })
+    const url = typeof data?.url === 'string' ? data.url : ''
+    if (!error && url.startsWith('https://billing.stripe.com/')) return window.location.assign(url)
+    cible.disabled = false
+    texte('abonnement-etat', 'Le portail d’abonnement est indisponible. Réessaie, ou écris-nous pour résilier.')
+  })
+  if (new URLSearchParams(window.location.search).get('abonnement') === 'retour') {
+    window.history.replaceState(null, '', '/app/reglages')
+  }
+
+  // Une échéance par droit, jamais la plus lointaine de toutes : l'offre
+  // gratuite porte une date fictive (1er janvier 2100, migration 033) qui
+  // masquait la vraie fin du mois payé. Elle se dit « sans date
+  // limite », à part.
+  const NOMS_FORMULES: Record<string, string> = {
+    essentiel: 'Essentiel', pro: 'Pro', premium: 'Premium',
+    // Plus vendues depuis le 23/12/2026, encore lisibles si elles courent.
+    mensuel: 'Mensuel', saison: 'Pass Saison', annee: 'Pass Année',
+  }
+  const dateLongue = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+  const adresses = (n: number) => `${n} adresse${n > 1 ? 's' : ''}`
+
+  async function chargerFormule() {
+    if (!client) return
+    const { data, error } = await client.from('pack_entitlements').select('formule,credits_total,credits_used,starts_at,expires_at')
+    if (error) return texte('formule-detail', 'Ta formule n’a pas pu être lue.')
+    const maintenant = Date.now()
+    const actifs = ((data || []) as any[]).filter(
+      (e) => Date.parse(e.starts_at) <= maintenant && Date.parse(e.expires_at) > maintenant,
+    )
+    // Nombre de droits, expirés compris : le retour de Stripe attend qu'il augmente.
+    const total = (data || []).length
+    if (!actifs.length) {
+      texte('formule-detail', 'Aucune adresse disponible pour le moment.')
+      return total
+    }
+    const reste = (e: any) => Math.max(e.credits_total - e.credits_used, 0)
+    const restants = actifs.reduce((somme, e) => somme + reste(e), 0)
+    const payants = actifs.filter((e) => e.formule !== 'gratuit')
+      .sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at))
+    const gratuite = actifs.find((e) => e.formule === 'gratuit')
+    const lignes = payants.map((e) =>
+      `${NOMS_FORMULES[e.formule] || 'Adresses accordées'} : ${adresses(reste(e))} jusqu’au ${dateLongue.format(new Date(e.expires_at))}.`)
+    if (gratuite) {
+      lignes.push(reste(gratuite)
+        ? `Offre gratuite : ${adresses(reste(gratuite))}, sans date limite.`
+        : `Offre gratuite : tes ${adresses(gratuite.credits_total)} gratuites sont utilisées.`)
+    }
+    texte('formule-nom', `${adresses(restants)} restante${restants > 1 ? 's' : ''}`)
+    texte('formule-detail', lignes.join(' '))
+    return total
+  }
+
+  // Avant de payer : dire quand la zone est trop petite pour une grosse formule.
+  async function chargerConseil() {
+    if (!client) return
+    const { data } = await client.from('searches').select('id,status')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    if (data?.status !== 'ready') return
+    const { count } = await client.from('search_companies')
+      .select('id', { count: 'exact', head: true }).eq('search_id', data.id)
+    const conseil = conseilFormule(count ?? 0)
+    texte('zone-conseil', conseil)
+    afficher('zone-conseil', Boolean(conseil))
+  }
+
+  async function chargerGmail(utilisateur: string) {
+    if (!client) return
+    const { data, error } = await client
+      .from('gmail_connections')
+      .select('gmail_address,connected_at,revoked_at')
+      .eq('user_id', utilisateur)
+      .maybeSingle()
+    if (error) return texte('gmail-etat', 'L’état de ta connexion Gmail n’a pas pu être lu.')
+    const connecte = Boolean(data && !data.revoked_at)
+    texte('gmail-etat', connecte
+      ? `Connecté : ${data?.gmail_address}`
+      : data ? 'Déconnexion Gmail incomplète. Termine-la avant de reconnecter ton compte.'
+        : 'Gmail n’est pas connecté.')
+    afficher('gmail-connecter', !data)
+    afficher('gmail-deconnecter', Boolean(data))
+    return connecte
+  }
+
+  bouton('gmail-connecter')?.addEventListener('click', async () => {
+    const cible = bouton('gmail-connecter')
+    if (!client || !cible) return
+    cible.disabled = true
+    texte('gmail-etat', 'Ouverture de Google…')
+    const { data, error } = await client.functions.invoke('gmail-oauth-start', { body: {} })
+    if (error || !data?.authorizationUrl) {
+      cible.disabled = false
+      return texte('gmail-etat', 'La connexion à Gmail n’a pas pu démarrer. Réessaie dans un instant.')
+    }
+    window.location.assign(data.authorizationUrl)
+  })
+
+  bouton('gmail-deconnecter')?.addEventListener('click', async () => {
+    const cible = bouton('gmail-deconnecter')
+    if (!client || !cible) return
+    cible.disabled = true
+    texte('gmail-etat', 'Déconnexion…')
+    const { error } = await client.functions.invoke('gmail-disconnect', { body: {} })
+    cible.disabled = false
+    if (error) {
+      const code = typeof error.context?.json === 'function'
+        ? (await error.context.json().catch(() => ({}))).error : ''
+      return texte('gmail-etat', code === 'gmail_jobs_active'
+        ? 'Des envois sont en file ou en cours. Interromps tes lots, attends la fin d’un envoi déjà commencé, puis réessaie.'
+        : 'Gmail n’a pas pu être déconnecté. Réessaie dans un instant.')
+    }
+    const { data } = await client.auth.getUser()
+    if (data.user) await chargerAuto(Boolean(await chargerGmail(data.user.id)))
+  })
+
+  // — Mode automatique. Les conditions sont vérifiées par la base
+  //   (enable_auto_send) ; l'écran ne fait que les montrer avant le clic. —
+  const RAISONS_ARRET: Record<string, string> = {
+    pause: 'En pause. Rien ne part tant que tu ne le réactives pas.',
+    inactif_7_jours: 'Arrêté : tu n’es pas venu depuis sept jours. Rien ne part sans toi.',
+    gmail_deconnecte: 'Arrêté : Gmail a été déconnecté.',
+    sans_pass: 'Arrêté : ta formule est terminée.',
+  }
+  const ERREURS_AUTO: Record<string, string> = {
+    consent_required: 'Coche l’accord pour activer le mode automatique.',
+    auto_needs_two_manual_batches: 'Valide d’abord deux lots à la main.',
+    auto_needs_pass: 'Le mode automatique est réservé aux formules Pro et Premium.',
+    gmail_connection_required: 'Connecte ton Gmail d’abord.',
+  }
+
+  function condition(id: string, remplie: boolean, detail = '') {
+    const ligne = document.getElementById(id)
+    if (!ligne) return
+    ligne.dataset.fait = String(remplie)
+    ligne.dataset.detail = detail
+  }
+
+  async function chargerAuto(gmailConnecte: boolean) {
+    if (!client) return
+    const [reglage, lots, droits] = await Promise.all([
+      client.from('auto_send_settings').select('actif,consenti_le,raison_arret').maybeSingle(),
+      client.from('send_batches').select('id', { count: 'exact', head: true })
+        .eq('origine', 'manuel').in('status', ['approved', 'sending', 'completed']),
+      client.from('pack_entitlements').select('formule,starts_at,expires_at'),
+    ])
+    const maintenant = Date.now()
+    // Même règle que auto_send_blocage (044) : une formule en cours suffit, même
+    // épuisé, car ses adresses déjà payées doivent pouvoir partir.
+    const pass = ((droits.data || []) as any[]).some((e) =>
+      ['pro', 'premium', 'saison', 'annee'].includes(e.formule)
+      && Date.parse(e.starts_at) <= maintenant && Date.parse(e.expires_at) > maintenant)
+    const manuels = Math.min(lots.count || 0, 2)
+    condition('auto-cond-lots', manuels >= 2, `${manuels}/2`)
+    condition('auto-cond-pass', pass)
+    condition('auto-cond-gmail', gmailConnecte)
+
+    const actif = Boolean(reglage.data?.actif)
+    if (actif) {
+      const depuis = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(new Date(reglage.data!.consenti_le))
+      texte('auto-etat', `Actif depuis le ${depuis}. Ton lot du jour part à 18 h, sauf si tu l’annules.`)
+    } else if (reglage.data?.raison_arret) {
+      texte('auto-etat', RAISONS_ARRET[reglage.data.raison_arret] || 'En pause.')
+    }
+    const pret = manuels >= 2 && pass && gmailConnecte
+    afficher('auto-pause', actif)
+    afficher('auto-accord-zone', !actif && pret)
+    afficher('auto-activer', !actif && pret)
+  }
+
+  document.getElementById('auto-accord')?.addEventListener('change', (evenement) => {
+    const activer = bouton('auto-activer')
+    if (activer) activer.disabled = !(evenement.target as HTMLInputElement).checked
+  })
+
+  bouton('auto-activer')?.addEventListener('click', async () => {
+    const cible = bouton('auto-activer')
+    const accord = (document.getElementById('auto-accord') as HTMLInputElement | null)?.checked === true
+    if (!client || !cible) return
+    cible.disabled = true
+    const { error } = await client.rpc('enable_auto_send', { _accord: accord })
+    if (error) {
+      cible.disabled = false
+      return texte('auto-retour', ERREURS_AUTO[error.message] || 'Le mode automatique n’a pas pu être activé. Réessaie dans un instant.')
+    }
+    texte('auto-retour', 'Mode automatique activé. Demain matin, ton premier lot sera prêt.')
+    await chargerAuto(true)
+  })
+
+  bouton('auto-pause')?.addEventListener('click', async () => {
+    const cible = bouton('auto-pause')
+    if (!client || !cible) return
+    cible.disabled = true
+    const { error } = await client.rpc('pause_auto_send')
+    cible.disabled = false
+    if (error) return texte('auto-retour', 'La pause n’a pas pu être enregistrée. Réessaie dans un instant.')
+    texte('auto-retour', 'En pause. Le lot de ce soir est annulé.')
+    const gmail = !document.getElementById('gmail-deconnecter')?.hidden
+    await chargerAuto(gmail)
+  })
+
+  bouton('deconnexion')?.addEventListener('click', async () => {
+    if (!client) return
+    await client.auth.signOut()
+    window.location.assign('/')
+  })
+
+  async function charger() {
+    if (!client) return
+    const { data, error } = await client.auth.getUser()
+    if (error && error.name !== 'AuthSessionMissingError') {
+      return texte('sous-titre', 'Tes réglages n’ont pas pu être chargés. Recharge la page.')
+    }
+    if (!data?.user) {
+      texte('sous-titre', 'Connecte-toi pour voir tes réglages.')
+      texte('compte-email', 'Tu n’es pas connecté.')
+      texte('gmail-etat', 'Connecte-toi d’abord à Spontao.')
+      afficher('connexion', true)
+      return
+    }
+    texte('sous-titre', 'Ta formule, ton Gmail et ton compte.')
+    const fournisseur = data.user.app_metadata?.provider === 'google' ? ' (connexion Google)' : ''
+    texte('compte-email', `${data.user.email || ''}${fournisseur}`)
+    afficher('deconnexion', true)
+    const [, gmail] = await Promise.all([chargerFormule(), chargerGmail(data.user.id), chargerAbonnement(), chargerConseil()])
+    await chargerAuto(Boolean(gmail))
+  }
+
+  if (racine?.dataset.configure === 'true') {
+    charger().catch(() => texte('sous-titre', 'Tes réglages n’ont pas pu être chargés. Recharge la page.'))
+  }
+</script>
+
+<style>
+  .reglages {
+    max-inline-size: 44rem;
+  }
+
+  .reglages__formule {
+    font-family: var(--f-editorial);
+    font-size: 2rem;
+    font-weight: 650;
+    line-height: 1.1;
+  }
+
+  .reglages__offres {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .reglages__offres li {
+    display: grid;
+    gap: 2px;
+    padding: var(--e-3) var(--e-4);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--editorial-ink) 5%, var(--editorial-paper));
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .reglages__offres li p + p {
+    color: var(--editorial-ink-2);
+  }
+
+  .reglages__offres li.est-choisie {
+    outline: 2px solid var(--editorial-accent);
+    outline-offset: 2px;
+  }
+
+  .reglages__acheter {
+    justify-self: start;
+    margin-block-start: var(--e-2);
+  }
+
+  .reglages__abonnement {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  .reglages__abonnement[hidden] {
+    display: none;
+  }
+
+  /* Chaque condition se lit par un mot, pas seulement par une couleur. */
+  .auto__conditions {
+    display: grid;
+    gap: var(--e-2);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+  }
+
+  .auto__conditions li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding: var(--e-3) var(--e-4);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--editorial-ink) 5%, var(--editorial-paper));
+  }
+
+  .auto__conditions li::after {
+    content: 'À faire';
+    color: var(--editorial-ink-2);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .auto__conditions li[data-detail]:not([data-detail=''])::after {
+    content: attr(data-detail);
+  }
+
+  .auto__conditions li[data-fait='true']::after {
+    content: 'Fait';
+    color: var(--editorial-accent);
+  }
+
+  /* Une case d'accord : accès immédiat avant paiement, envoi automatique. */
+  .case-accord {
+    display: flex;
+    gap: var(--e-3);
+    align-items: flex-start;
+    padding: var(--e-4);
+    border: var(--trait) solid var(--editorial-rule);
+    border-radius: 0.75rem;
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+
+  .case-accord[hidden] {
+    display: none;
+  }
+
+  .case-accord input {
+    flex: none;
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+    margin-block-start: 0.1rem;
+    accent-color: var(--editorial-accent);
+  }
+
+  .retour-gmail {
+    padding: var(--e-4) var(--e-5);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--editorial-accent) 12%, var(--editorial-paper));
+    color: var(--editorial-ink);
+    font-weight: 600;
+  }
+
+  .retour-gmail[data-issue='connected'] {
+    background: var(--editorial-mark);
+  }
+
+  .retour-gmail[hidden] {
+    display: none;
+  }
+</style>

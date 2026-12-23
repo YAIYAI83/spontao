@@ -1,0 +1,33 @@
+---
+// La page de destination. Ordre du brief : accroche, comment ça part, démo,
+// pour qui, prix, questions, bouton final (porté par le pied de page).
+import Base from '../layouts/Base.astro'
+import EnTete from '../composants/EnTete.astro'
+import Accroche from '../composants/Accroche.astro'
+import Trajet from '../composants/Trajet.astro'
+import Demo from '../composants/Demo.astro'
+import PourQui from '../composants/PourQui.astro'
+import Prix from '../composants/Prix.astro'
+import Questions from '../composants/Questions.astro'
+import PiedDePage from '../composants/PiedDePage.astro'
+import BarreEssai from '../composants/BarreEssai.astro'
+---
+
+<Base
+  titre="Spontao — trouve des entreprises pour ton alternance"
+  description="Trouve des entreprises à contacter pour ton alternance, prépare tes candidatures et garde la main sur chaque envoi. Stage et premier emploi aussi."
+>
+  <EnTete />
+
+  <main id="contenu" tabindex="-1">
+    <Accroche />
+    <Trajet />
+    <Demo />
+    <PourQui />
+    <Prix />
+    <Questions />
+  </main>
+
+  <PiedDePage />
+  <BarreEssai />
+</Base>

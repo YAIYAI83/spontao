@@ -1,0 +1,34 @@
+---
+// Ancienne URL de campagne conservée pour ne pas casser les liens déjà diffusés.
+// Elle affiche désormais la même proposition que la page principale, avec le
+// même titre et la même description (repris en aperçu de partage) : l'ancien
+// texte promettait une analyse du CV que le service ne fait pas.
+import Base from '../layouts/Base.astro'
+import EnTete from '../composants/EnTete.astro'
+import Accroche from '../composants/Accroche.astro'
+import Trajet from '../composants/Trajet.astro'
+import Demo from '../composants/Demo.astro'
+import PourQui from '../composants/PourQui.astro'
+import Prix from '../composants/Prix.astro'
+import Questions from '../composants/Questions.astro'
+import PiedDePage from '../composants/PiedDePage.astro'
+---
+
+<Base
+  titre="Spontao — trouve des entreprises pour ton alternance"
+  description="Trouve des entreprises à contacter pour ton alternance, prépare tes candidatures et garde la main sur chaque envoi. Stage et premier emploi aussi."
+  campagne="hiver"
+>
+  <EnTete />
+
+  <main id="contenu" tabindex="-1">
+    <Accroche />
+    <Trajet />
+    <Demo />
+    <PourQui />
+    <Prix />
+    <Questions />
+  </main>
+
+  <PiedDePage />
+</Base>

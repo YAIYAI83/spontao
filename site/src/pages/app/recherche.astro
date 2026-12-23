@@ -1,0 +1,4155 @@
+---
+import Application from '../../layouts/Application.astro'
+import { supabaseConfigured } from '../../lib/supabase'
+---
+
+<Application
+  titre="Ma recherche — Spontao"
+  description="Examine les entreprises, les contacts et les candidatures préparées pour toi."
+  etat="Table de travail"
+>
+  <main class="recherche" id="contenu" tabindex="-1" data-configured={String(supabaseConfigured)}>
+    <header class="recherche__entete">
+      <p>Dossier en cours</p>
+      <h1>À toi de faire le tri.</h1>
+      <p id="introduction">
+        Chaque entreprise doit gagner sa place. Garde-la, écarte-la, puis vérifie
+        le destinataire avant de toucher au message.
+      </p>
+    </header>
+
+    <section class="pilotage" aria-labelledby="pilotage-titre">
+      <div>
+        <p>État</p>
+        <h2 id="pilotage-titre">La recherche</h2>
+      </div>
+      <div class="pilotage__action">
+        <p id="etat" role="status" aria-live="polite">
+          {supabaseConfigured
+            ? 'Chargement du dossier…'
+            : 'Le prototype n’est pas relié à une base. Aucun résultat n’est simulé.'}
+        </p>
+        <button id="lancer" type="button" hidden>Lancer la recherche</button>
+        <a class="bouton-app bouton-app--large" id="connexion" href="/connexion" hidden>Me connecter</a>
+        <div class="gmail" id="gmail" hidden>
+          <p id="gmail-etat"></p>
+          <button id="gmail-connecter" type="button">Connecter Gmail</button>
+          <button id="gmail-deconnecter" type="button" hidden>Déconnecter Gmail</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Les derniers lots, chacun avec son heure : quand il part, combien sont
+         partis, quand part le prochain. Relu toutes les 20 s tant qu'un lot
+         est en file (onglet visible seulement) ; les lignes sont mises à jour
+         en place, sans région vivante, pour ne pas couper la parole. Seul le
+         résultat d'une interruption ou d'une relance est annoncé. -->
+    <section class="lots-programmes" id="lots-programmes" aria-labelledby="lots-programmes-titre" hidden>
+      <header>
+        <p>File d’envoi</p>
+        <h2 id="lots-programmes-titre">Tes derniers lots</h2>
+      </header>
+      <div id="liste-lots"></div>
+      <p class="lots-programmes__etat" id="lots-etat" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Le tri, carte par carte : à droite on garde, à gauche on écarte. Rien
+         ne part à cette étape ; l'envoi reste derrière la vérification du
+         contact, la relecture du message et la validation du lot.
+         Depuis la préparation en arrière-plan (migration 036), la pile ne
+         montre que des entreprises dont l'adresse est déjà prête : « Garder »
+         l'obtient (et la fait payer), « Écarter » ne coûte rien. -->
+    <section class="tri" id="tri" aria-labelledby="tri-titre" hidden>
+      <header class="tri__entete">
+        <p id="tri-compteur"></p>
+        <h2 id="tri-titre">Garde ou écarte.</h2>
+        <p class="tri__aide" id="tri-aide">
+          Glisse la carte à droite pour la garder, à gauche pour l’écarter.
+          Rien n’est envoyé à cette étape.
+        </p>
+      </header>
+      <div class="tri__pile" id="tri-pile"></div>
+      <div class="tri__boutons" id="tri-boutons">
+        <button type="button" class="tri__bouton tri__bouton--ecarter" id="tri-ecarter">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+          <span>Écarter</span>
+        </button>
+        <button type="button" class="tri__bouton tri__bouton--garder" id="tri-garder">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Garder</span>
+        </button>
+      </div>
+      <p class="tri__etat" id="tri-etat" role="status" aria-live="polite"></p>
+
+      <!-- L'attente, au calme. Le serveur prépare les adresses sans la page ;
+           l'écran ne fait que suivre (preparations_adresses, toutes les 4 s,
+           onglet visible seulement). Pile vide : le panneau prend la place
+           de la pile, deux feuilles blanches derrière lui ; des cartes
+           prêtes : il se range sous les boutons, en une fiche courte. -->
+      <div class="prepa-socle" id="prepa-socle" data-taille="plein" hidden>
+        <span class="prepa-socle__feuille prepa-socle__feuille--2" aria-hidden="true"></span>
+        <span class="prepa-socle__feuille prepa-socle__feuille--1" aria-hidden="true"></span>
+        <section class="prepa" id="prepa" data-etat="attente" aria-labelledby="prepa-titre">
+          <p class="prepa__surtitre">Préparation</p>
+          <div class="prepa__tete">
+            <h3 class="prepa__titre" id="prepa-titre" tabindex="-1"></h3>
+            <span class="prepa__trait" aria-hidden="true"></span>
+          </div>
+          <p class="prepa__texte" id="prepa-texte"></p>
+          <div
+            class="prepa__filet"
+            id="prepa-filet"
+            role="progressbar"
+            aria-label="Adresses prêtes"
+            aria-valuemin="0"
+            hidden
+          >
+            <span class="prepa__avance"></span>
+          </div>
+          <!-- Pas de région vivante ici : relus toutes les 4 s, les compteurs
+               couperaient la parole pendant le tri. Les changements qui
+               comptent (premières cartes, fin) passent par #prepa-annonce. -->
+          <p class="prepa__compteurs" id="prepa-compteurs" hidden></p>
+          <p class="prepa__calme" id="prepa-calme" hidden></p>
+          <p class="prepa__zone" id="prepa-zone" hidden></p>
+          <button class="prepa__relancer" id="prepa-relancer" type="button" hidden></button>
+          <p class="prepa__etat" id="prepa-etat" role="status" aria-live="polite"></p>
+          <p class="visuellement-cache" id="prepa-annonce" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <!-- Les entreprises examinées sans adresse envoyable, repliées sous la
+           pile, sans aucun bouton : rien à payer, rien à relancer d'ici. -->
+      <div class="examinees" id="examinees" hidden>
+        <details class="examinees__groupe" id="portails" hidden>
+          <summary>
+            <span>Recrute par son site carrières</span>
+            <span class="examinees__nombre" id="portails-nombre"></span>
+          </summary>
+          <p class="examinees__aide">
+            Ces entreprises recrutent par leur propre site : pas d’envoi par
+            e-mail. Rien n’est décompté.
+          </p>
+          <ul class="examinees__liste" id="portails-liste"></ul>
+        </details>
+        <details class="examinees__groupe" id="sans-adresse" hidden>
+          <summary>
+            <span>Sans adresse trouvée (rien n’est décompté)</span>
+            <span class="examinees__nombre" id="sans-adresse-nombre"></span>
+          </summary>
+          <ul class="examinees__liste" id="sans-adresse-liste"></ul>
+        </details>
+      </div>
+    </section>
+
+    <!-- Les offres publiées gardées (045). Elles ne coûtent rien et ne passent
+         ni par la recherche d'adresse ni par la file d'envoi : la personne
+         postule sur le site de l'annonce, puis le note ici. -->
+    <section class="offres" id="offres" aria-labelledby="offres-titre" hidden>
+      <header>
+        <p>Offres publiées</p>
+        <h2 id="offres-titre" tabindex="-1">Celles où tu veux postuler</h2>
+      </header>
+      <ul class="offres__liste" id="offres-liste"></ul>
+      <p class="offres__etat" id="offres-etat" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Les annonces des sites d'emploi : des liens déjà réglés, rien n'est
+         copié ici (liens-offres.js). -->
+    <section class="annonces" id="annonces" aria-labelledby="annonces-titre" hidden>
+      <header>
+        <p>Déjà publiées ailleurs</p>
+        <h2 id="annonces-titre">Les offres du moment pour toi</h2>
+      </header>
+      <div class="annonces__groupes" id="annonces-groupes"></div>
+      <p class="annonces__note">Chaque lien ouvre le site avec ton métier et ta zone déjà remplis, annonces récentes en premier. Tu postules là-bas.</p>
+    </section>
+
+    <section class="resultats" aria-labelledby="resultats-titre" hidden>
+      <header>
+        <p id="compteur">0 entreprise</p>
+        <h2 id="resultats-titre">Tes entreprises triées</h2>
+      </header>
+
+      <div id="entreprises"></div>
+    </section>
+
+    <section class="lot" id="lot" aria-labelledby="lot-titre" hidden>
+      <div>
+        <p>Dernière vérification</p>
+        <h2 id="lot-titre">Ton prochain lot</h2>
+      </div>
+      <div>
+        <p><strong id="selection-compteur">0</strong> <span id="selection-libelle">candidature sélectionnée</span> · 10 maximum</p>
+        <button id="valider-lot" type="button" disabled>Valider et programmer</button>
+        <p id="lot-etat" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <template id="entreprise-template">
+    <article class="entreprise">
+      <div class="entreprise__rang" aria-hidden="true"></div>
+      <div class="entreprise__corps">
+        <header>
+          <div>
+            <h3></h3>
+            <p class="entreprise__adresse"></p>
+          </div>
+          <p class="entreprise__decision"></p>
+        </header>
+        <p class="entreprise__raison"></p>
+        <a class="entreprise__source" target="_blank" rel="noreferrer">Voir la fiche source</a>
+        <div class="entreprise__actions">
+          <button type="button" data-action="keep">Garder</button>
+          <button type="button" data-action="remove">Écarter</button>
+          <button type="button" data-action="contact" hidden>Trouver le contact</button>
+          <button type="button" data-action="draft" hidden>Préparer le message</button>
+          <button type="button" data-action="resume" hidden>Reprendre ce message</button>
+        </div>
+        <p class="entreprise__etat" role="status" aria-live="polite"></p>
+        <p class="entreprise__alerte" hidden></p>
+        <div class="incertain" hidden>
+          <p class="incertain__titre">
+            Cet envoi est resté incertain. Notre service s’est arrêté pendant
+            l’envoi et Gmail ne nous a jamais confirmé le départ du message.
+          </p>
+          <p class="incertain__aide">
+            Nous ne lisons jamais ta boîte Gmail : c’est à toi de regarder.
+            Ouvre Gmail, va dans <strong>Messages envoyés</strong> et cherche
+            l’objet de ce message.
+          </p>
+          <div class="incertain__choix">
+            <button type="button" data-action="uncertain-found">Je l’ai dans mes envoyés</button>
+            <button type="button" data-action="uncertain-missing">Rien dans mes envoyés</button>
+          </div>
+          <p class="incertain__suite" role="status" aria-live="polite"></p>
+        </div>
+        <form class="brouillon" hidden>
+          <label>
+            <span>Objet</span>
+            <input name="subject" minlength="2" maxlength="180" required />
+          </label>
+          <label>
+            <span>Message</span>
+            <textarea name="body" rows="12" minlength="20" maxlength="10000" required></textarea>
+          </label>
+          <div>
+            <button type="submit">Enregistrer mes corrections</button>
+            <label class="brouillon__selection">
+              <input type="checkbox" name="selection" />
+              <span>Ajouter au prochain lot</span>
+            </label>
+          </div>
+          <p class="brouillon__etat" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </article>
+  </template>
+
+  <template id="offre-template">
+    <li class="offre">
+      <div class="offre__texte">
+        <h3 class="offre__titre"></h3>
+        <p class="offre__employeur"></p>
+        <p class="offre__lieu"></p>
+        <p class="offre__postulee" hidden></p>
+      </div>
+      <div class="offre__actions">
+        <a class="bouton-app offre__postuler" target="_blank" rel="noopener noreferrer">Postuler sur l’annonce</a>
+        <button class="bouton-app bouton-app--contour offre__noter" type="button">J’ai postulé</button>
+        <button class="offre__retirer" type="button">Écarter</button>
+      </div>
+    </li>
+  </template>
+
+  <template id="carte-template">
+    <article class="carte" tabindex="-1">
+      <p class="carte__tampon carte__tampon--garder" aria-hidden="true">Garder</p>
+      <p class="carte__tampon carte__tampon--ecarter" aria-hidden="true">Écarter</p>
+      <p class="carte__rang"></p>
+      <h3 class="carte__nom"></h3>
+      <p class="carte__activite"></p>
+      <p class="carte__presentation" hidden></p>
+      <!-- La provenance de l'adresse prête, jamais l'adresse : elle ne se
+           montre qu'une fois l'entreprise gardée (et payée). -->
+      <p class="carte__badge"></p>
+      <p class="carte__raison"></p>
+      <p class="carte__adresse"></p>
+      <p class="carte__officiel" hidden></p>
+      <a class="carte__source" target="_blank" rel="noreferrer" draggable="false">Voir la fiche officielle</a>
+      <p class="carte__attente" hidden></p>
+    </article>
+  </template>
+</Application>
+
+<script>
+  import { getSupabaseClient } from '../../lib/supabase'
+  import { correctionsNonEnregistrees } from '../../lib/brouillon.js'
+  import { adresseAffichee, identiteEntreprise, nomAffiche } from '../../lib/identite-entreprise.js'
+  import {
+    actionClavier,
+    ADRESSE_REFUSEE,
+    annonceDeLaPile,
+    avancement,
+    badgeAdresse,
+    categorieExaminee,
+    compteursDePreparation,
+    etatDuPanneau,
+    messageGarde,
+    messageRefusPreparation,
+    modeDuTri,
+    ordonnerPile,
+    pluriel,
+    repriseAnnoncee,
+    sansNouvelleDepuis,
+    signaturePreparation,
+    tableAbsente,
+    textesDuPanneau,
+    texteReprise,
+    texteSansNouvelle,
+    texteZone,
+    traitDuPanneau,
+  } from '../../lib/preparation-ecran.js'
+  import { codeDeLaCommune, liensOffres } from '../../lib/liens-offres.js'
+  import { carteOffre, melangerPile, offreAMontrer, offreGardee } from '../../lib/offres-ecran.js'
+  import {
+    delaiSuiviLots,
+    fonctionAbsente,
+    heure,
+    lotsDepuisAncienneLecture,
+    messageApresRelance,
+    messageApresValidation,
+    messageDejaEcrit,
+    messageRelance,
+    RELANCE_INERTE_MS,
+    relanceInerte,
+    signatureEnvois,
+    texteConfirmationRelance,
+    texteDuLot,
+  } from '../../lib/lots-ecran.js'
+
+  const racine = document.querySelector<HTMLElement>('.recherche')
+  const etat = document.querySelector<HTMLElement>('#etat')
+  const lancer = document.querySelector<HTMLButtonElement>('#lancer')
+  const connexion = document.querySelector<HTMLAnchorElement>('#connexion')
+  const resultats = document.querySelector<HTMLElement>('.resultats')
+  const compteur = document.querySelector<HTMLElement>('#compteur')
+  const entreprises = document.querySelector<HTMLElement>('#entreprises')
+  const modele = document.querySelector<HTMLTemplateElement>('#entreprise-template')
+  const lot = document.querySelector<HTMLElement>('#lot')
+  const selectionCompteur = document.querySelector<HTMLElement>('#selection-compteur')
+  const validerLot = document.querySelector<HTMLButtonElement>('#valider-lot')
+  const lotEtat = document.querySelector<HTMLElement>('#lot-etat')
+  const gmail = document.querySelector<HTMLElement>('#gmail')
+  const gmailEtat = document.querySelector<HTMLElement>('#gmail-etat')
+  const gmailConnecter = document.querySelector<HTMLButtonElement>('#gmail-connecter')
+  const gmailDeconnecter = document.querySelector<HTMLButtonElement>('#gmail-deconnecter')
+  const lotsProgrammes = document.querySelector<HTMLElement>('#lots-programmes')
+  const listeLots = document.querySelector<HTMLElement>('#liste-lots')
+  const lotsEtat = document.querySelector<HTMLElement>('#lots-etat')
+  const tri = document.querySelector<HTMLElement>('#tri')
+  const triPile = document.querySelector<HTMLElement>('#tri-pile')
+  const triCompteur = document.querySelector<HTMLElement>('#tri-compteur')
+  const triEtat = document.querySelector<HTMLElement>('#tri-etat')
+  const triBoutons = document.querySelector<HTMLElement>('#tri-boutons')
+  const triGarder = document.querySelector<HTMLButtonElement>('#tri-garder')
+  const triEcarter = document.querySelector<HTMLButtonElement>('#tri-ecarter')
+  const carteModele = document.querySelector<HTMLTemplateElement>('#carte-template')
+  const triAide = document.querySelector<HTMLElement>('#tri-aide')
+  const prepaSocle = document.querySelector<HTMLElement>('#prepa-socle')
+  const prepa = document.querySelector<HTMLElement>('#prepa')
+  const prepaTitre = document.querySelector<HTMLElement>('#prepa-titre')
+  const prepaTexte = document.querySelector<HTMLElement>('#prepa-texte')
+  const prepaFilet = document.querySelector<HTMLElement>('#prepa-filet')
+  const prepaCompteurs = document.querySelector<HTMLElement>('#prepa-compteurs')
+  const prepaCalme = document.querySelector<HTMLElement>('#prepa-calme')
+  const prepaZone = document.querySelector<HTMLElement>('#prepa-zone')
+  const prepaRelancer = document.querySelector<HTMLButtonElement>('#prepa-relancer')
+  const prepaEtat = document.querySelector<HTMLElement>('#prepa-etat')
+  const prepaAnnonce = document.querySelector<HTMLElement>('#prepa-annonce')
+  const examinees = document.querySelector<HTMLElement>('#examinees')
+  const offresZone = document.querySelector<HTMLElement>('#offres')
+  const offresListe = document.querySelector<HTMLElement>('#offres-liste')
+  const offresEtat = document.querySelector<HTMLElement>('#offres-etat')
+  const offreModele = document.querySelector<HTMLTemplateElement>('#offre-template')
+  const groupesExamines = {
+    portail: {
+      groupe: document.querySelector<HTMLDetailsElement>('#portails'),
+      nombre: document.querySelector<HTMLElement>('#portails-nombre'),
+      liste: document.querySelector<HTMLElement>('#portails-liste'),
+    },
+    sans_adresse: {
+      groupe: document.querySelector<HTMLDetailsElement>('#sans-adresse'),
+      nombre: document.querySelector<HTMLElement>('#sans-adresse-nombre'),
+      liste: document.querySelector<HTMLElement>('#sans-adresse-liste'),
+    },
+  } as const
+  const client = getSupabaseClient()
+  const rechercheId = new URLSearchParams(window.location.search).get('id') || ''
+  // Venue de « Confirmer » : la recherche part seule, une fois, sans second clic.
+  let lancementAuto = new URLSearchParams(window.location.search).get('lancer') === '1'
+  const identifiantValide = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+  function un<T>(valeur: T | T[] | null | undefined): T | null {
+    return Array.isArray(valeur) ? valeur[0] || null : valeur || null
+  }
+
+  function messageErreur(code = '') {
+    const messages: Record<string, string> = {
+      insufficient_or_expired_credits: 'Plus d’adresse disponible dans ta formule : rien n’a été cherché.',
+      essais_epuises:
+        'Tu as atteint la limite de recherches de ta formule (deux essais par adresse). Les adresses déjà trouvées restent utilisables.',
+      gmail_connection_required: 'Connecte Gmail avant de programmer ce lot.',
+      applications_not_approvable: 'Une candidature du lot n’est plus prête. Recharge la page.',
+      // Le plafond dépend de la formule (10, 25, 35 ou 50) : « dix » était faux
+      // pour toute formule payante.
+      daily_send_limit_exceeded:
+        'Ce lot dépasserait ton plafond d’envois du jour. Retire des candidatures ou réessaie demain.',
+      applications_not_resumable:
+        'Ce message ne peut pas encore être repris : l’envoi est peut-être encore en cours.',
+      batch_items_invalid: 'La sélection est invalide. Recharge la page.',
+      batch_not_interruptible: 'Ce lot ne peut plus être interrompu dans son état actuel. Recharge la page.',
+      delivery_job_not_uncertain:
+        'Cet envoi a déjà été tranché entre-temps. Recharge la page pour voir où il en est.',
+      delivery_job_still_recent:
+        'Cet envoi est trop récent pour être tranché : il peut encore aboutir. Réessaie dans un quart d’heure.',
+      stuck_delay_too_short:
+        'Le délai demandé est trop court. Recharge la page.',
+      resolution_required: 'Réponse incomplète. Recharge la page.',
+      search_already_running:
+        'Cette recherche tourne en ce moment. Laisse-la finir : elle se débloquera d’elle-même si elle s’arrête.',
+      search_not_restartable:
+        'Cette recherche est déjà aboutie. La relancer effacerait tes adresses trouvées et tes messages.',
+      stale_delay_too_short: 'Le délai demandé est trop court. Recharge la page.',
+      authentication_required: 'Ta session a expiré. Reconnecte-toi.',
+      contact_not_found:
+        'Aucune adresse trouvée pour cette entreprise : rien n’est décompté.',
+      registre_indisponible:
+        'Le registre public des entreprises ne répond pas. Relance la recherche dans quelques minutes : ton dossier est gardé.',
+      recherche_indisponible:
+        'La recherche d’adresses est momentanément indisponible. Réessaie plus tard : rien n’est décompté.',
+      budget_du_jour_atteint:
+        'La recherche d’adresses a atteint sa limite du jour. Réessaie demain : rien n’est perdu.',
+      // Affiché seulement après les relances automatiques : le serveur de
+      // messagerie de l'entreprise, ou notre vérificateur, est resté occupé.
+      verification_en_attente:
+        'Le serveur de messagerie de l’entreprise est resté occupé. Réessaie dans quelques minutes : rien n’est décompté.',
+      recherche_non_conclue: 'Pas de réponse cette fois : la recherche n’a pas pu aboutir. Rien n’est décompté.',
+      company_not_kept: 'Garde d’abord cette entreprise pour chercher son adresse.',
+      search_not_found: 'Ce dossier est introuvable ou ne t’appartient pas.',
+      // Au « Garder » : l'adresse préparée, relue auprès du serveur de
+      // messagerie de l'entreprise, a été déclarée inexistante, et aucune
+      // autre n'a été confirmée. Rien n'est débité (adresse-entreprise.mjs).
+      adresse_refusee: ADRESSE_REFUSEE,
+      search_company_not_found: 'Cette entreprise n’est plus dans ton dossier. Recharge la page.',
+      trop_de_preparations: messageRefusPreparation('trop_de_preparations'),
+      preparation_epuisee: messageRefusPreparation('preparation_epuisee'),
+      // Une entreprise à laquelle ce compte a déjà écrit, depuis un autre
+      // dossier : on ne lui écrit pas deux fois (037).
+      deja_ecrit: messageDejaEcrit(),
+    }
+    return messages[code] || 'L’action n’a pas abouti. Réessaie dans quelques instants.'
+  }
+
+  // Sur un appel de fonction, `error.message` vaut « Edge Function returned a
+  // non-2xx status code » : le code métier est dans le corps de la réponse, que
+  // supabase-js expose via `error.context`. Sans cette lecture, toute la
+  // cartographie ci-dessus restait lettre morte pour les fonctions et chaque
+  // refus s'affichait en message générique.
+  // retryAfterS : délai annoncé par discover-contact avec
+  // verification_en_attente, en secondes ; null s'il manque.
+  async function detailsDeFonction(error: any): Promise<{ code: string; raison: string; retryAfterS: number | null }> {
+    try {
+      const corps = await error?.context?.clone?.().json()
+      const code = corps?.error
+      const raison = typeof corps?.raison === 'string' ? corps.raison : ''
+      const apres = Number(corps?.retryAfterS)
+      const retryAfterS = Number.isFinite(apres) && apres > 0 ? apres : null
+      if (typeof code === 'string' && code) return { code, raison, retryAfterS }
+    } catch {
+      // Corps absent, illisible ou déjà consommé : on retombe sur le message.
+    }
+    return { code: String(error?.message || ''), raison: '', retryAfterS: null }
+  }
+
+  async function codeDeFonction(error: any) {
+    return (await detailsDeFonction(error)).code
+  }
+
+  // Pourquoi une recherche d'adresse n'a rien conclu (raison rendue par
+  // discover-contact avec recherche_non_conclue). Rien n'est décompté dans
+  // aucun de ces cas ; certains ne changeront pas en relançant tout de suite.
+  const RAISONS: Record<string, string> = {
+    verificateur_absent: 'la vérification auprès des serveurs de messagerie n’est pas encore en service',
+    verificateur_indisponible: 'notre vérificateur de messagerie est indisponible ou a atteint sa limite du jour',
+    serveur_muet: 'le serveur de messagerie de l’entreprise n’a pas répondu',
+    serveur_bloque: 'le serveur de messagerie de l’entreprise refuse nos vérifications',
+    // Couvre l'échéance comme le budget de pages : sur un grand site, c'est
+    // surtout le nombre de pages à parcourir, pas la lenteur.
+    lecture_coupee: 'la lecture de son site n’a pas pu aller au bout (site lent ou trop vaste)',
+    nature_inconnue: 'le registre des entreprises n’a pas répondu',
+    recherche_refusee: 'la recherche de son site est indisponible',
+    site_a_reprouver: 'son site n’a pas pu être relu',
+  }
+  // Relancer maintenant n'y changerait rien : l'écran ne le propose pas.
+  const SANS_RELANCE = new Set(['verificateur_absent', 'serveur_bloque', 'recherche_refusee'])
+  const raisonLisible = (motif = '') => RAISONS[motif] || 'la recherche n’a pas pu aboutir'
+  const texteSansReponse = (motif = '') =>
+    `Pas de réponse cette fois : ${raisonLisible(motif)}. Rien n’est décompté.${SANS_RELANCE.has(motif) ? '' : ' Tu pourras réessayer plus tard.'}`
+
+  // Les écritures en vol. Une adresse peut arriver plusieurs minutes après le
+  // clic ; redessiner la liste pendant qu'une décision, un brouillon ou la
+  // validation d'un lot d'envoi attend sa réponse ferait réapparaître une
+  // carte déjà tranchée ou réactiverait un bouton en plein envoi. La mise à
+  // jour attend donc que ce compteur retombe à zéro (mettreAJourLaListe).
+  let operationsEnVol = 0
+  let miseAJourDifferee = false
+
+  async function enVol<T>(operation: PromiseLike<T>): Promise<T> {
+    operationsEnVol += 1
+    try {
+      return await operation
+    } finally {
+      operationsEnVol -= 1
+      // Après la suite de l'écriture (tâche suivante) : un brouillon vient
+      // peut-être d'être enregistré, la mise à jour en attente peut passer.
+      if (operationsEnVol === 0 && miseAJourDifferee) {
+        window.setTimeout(() => {
+          if (miseAJourDifferee) void mettreAJourLaListe()
+        }, 0)
+      }
+    }
+  }
+
+  function reprendreRechercheApresGmail() {
+    const parametres = new URLSearchParams(window.location.search)
+    const retour = sessionStorage.getItem('spontaneo-recherche-id') || ''
+    if (parametres.has('gmail') && !rechercheId && identifiantValide.test(retour)) {
+      parametres.set('id', retour)
+      window.history.replaceState({}, '', `${window.location.pathname}?${parametres}`)
+      window.location.reload()
+    }
+  }
+
+  async function chargerGmailEtLots(userId: string) {
+    if (!client) return
+    if (gmail) gmail.hidden = false
+    const { data: connection } = await client
+      .from('gmail_connections')
+      .select('gmail_address,connected_at,revoked_at')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (gmailEtat) gmailEtat.textContent = connection
+      ? connection.revoked_at
+        ? 'Déconnexion Gmail incomplète. Termine-la avant de reconnecter ton compte.'
+        : `Gmail connecté : ${connection.gmail_address}`
+      : 'Gmail n’est pas encore connecté. Aucun envoi ne peut partir.'
+    if (gmailConnecter) gmailConnecter.hidden = Boolean(connection)
+    if (gmailDeconnecter) gmailDeconnecter.hidden = !connection
+
+    await chargerLots()
+  }
+
+  // — La file d'envoi : les derniers lots, chacun avec son heure. —
+  //
+  // mes_lots_recents (037) rend, par lot, l'état, les comptes et les heures
+  // (prévues et réelles), sans aucune adresse. Sur une base encore sans 037,
+  // la liste retombe sur send_batches seul : l'état et l'heure, sans compte,
+  // et sans relance en un clic.
+  let schemaLots: 'inconnu' | 'nouveau' | 'ancien' = 'inconnu'
+  let lotsLus: any[] = []
+  // Signature des envois au dernier rendu : null avant la première lecture.
+  let signatureEnvoisLus: string | null = null
+  // Les lots dont une interruption ou une relance attend sa réponse, puis le
+  // rechargement qui suit : leur bouton reste inerte même si la liste est
+  // relue entre-temps.
+  const lotsEnVol = new Set<string>()
+  // Interrompus depuis cette page, et quand : leur « Relancer », apparu à la
+  // place exacte de « Interrompre », reste inerte quelques secondes.
+  const interrompusIci = new Map<string, number>()
+  // Relances qui attendent leur confirmation, placée à gauche de la ligne :
+  // jamais sous le doigt qui vient de cliquer « Relancer » ou « Interrompre ».
+  const relancesAConfirmer = new Set<string>()
+
+  async function lireLots(): Promise<any[] | null> {
+    if (!client) return null
+    if (schemaLots !== 'ancien') {
+      const { data, error } = await client.rpc('mes_lots_recents', { _limite: 5 })
+      if (!error) {
+        schemaLots = 'nouveau'
+        return Array.isArray(data) ? data : []
+      }
+      // Une panne passagère ne fait pas retomber la liste pour de bon.
+      if (!fonctionAbsente(error)) return null
+      schemaLots = 'ancien'
+    }
+    const { data, error } = await client
+      .from('send_batches')
+      .select('id,status,origine,part_le,created_at,approved_at,interrupted_at')
+      .order('created_at', { ascending: false })
+      .limit(5)
+    return error ? null : lotsDepuisAncienneLecture(data || [])
+  }
+
+  // Relit la liste et la met à jour en place. Rend vrai si un envoi a bougé
+  // depuis le rendu précédent (un message parti, échoué, un lot interrompu ou
+  // relancé) : les fiches des entreprises plus bas sont alors à relire.
+  async function chargerLots(): Promise<boolean> {
+    const lots = await lireLots()
+    if (lots === null) {
+      planifierSuiviLots()
+      return false
+    }
+    const signature = signatureEnvois(lots)
+    const envoisChanges = signatureEnvoisLus !== null && signature !== signatureEnvoisLus
+    signatureEnvoisLus = signature
+    rendreLots(lots)
+    planifierSuiviLots()
+    return envoisChanges
+  }
+
+  function ecrire(element: Element | null | undefined, texte: string) {
+    if (element && element.textContent !== texte) element.textContent = texte
+  }
+
+  function creerLigneLot(id: string) {
+    const ligne = document.createElement('article')
+    ligne.className = 'lot-envoi'
+    ligne.dataset.batch = id
+    // Point de chute du focus quand le bouton de la ligne disparaît (lot
+    // interrompu, relancé) : le clavier reste à sa place dans la liste.
+    ligne.tabIndex = -1
+    const textes = document.createElement('div')
+    textes.className = 'lot-envoi__textes'
+    const titre = document.createElement('p')
+    titre.className = 'lot-envoi__titre'
+    const quand = document.createElement('p')
+    quand.className = 'lot-envoi__quand'
+    textes.append(titre, quand)
+    ligne.append(textes)
+    return ligne
+  }
+
+  // Met une ligne à jour sans la recréer : relue toutes les 20 s, une ligne
+  // reconstruite ferait perdre le focus au bouton sous le doigt ou le clavier.
+  function majLigneLot(ligne: HTMLElement, lot: any, maintenant: number) {
+    const texte = texteDuLot(lot, { maintenant })
+    ligne.dataset.statut = String(lot.statut || '')
+    const textes = ligne.querySelector<HTMLElement>('.lot-envoi__textes')
+    ecrire(ligne.querySelector('.lot-envoi__titre'), texte.titre)
+    ecrire(ligne.querySelector('.lot-envoi__quand'), texte.quand)
+    const notes = [...ligne.querySelectorAll<HTMLElement>('.lot-envoi__note')]
+    texte.notes.forEach((note: string, rang: number) => {
+      let element = notes[rang]
+      if (!element) {
+        element = document.createElement('p')
+        element.className = 'lot-envoi__note'
+        textes?.append(element)
+      }
+      ecrire(element, note)
+    })
+    for (const surplus of notes.slice(texte.notes.length)) surplus.remove()
+
+    const id = String(lot.id)
+    let bouton = ligne.querySelector<HTMLButtonElement>(':scope > button')
+    if (bouton && bouton.dataset.lotAction !== texte.action?.type) {
+      bouton.remove()
+      bouton = null
+    }
+    if (texte.action?.type !== 'relancer') relancesAConfirmer.delete(id)
+    majConfirmationRelance(ligne, lot, textes)
+    if (!texte.action) return
+    if (!bouton) {
+      const nouveau = document.createElement('button')
+      nouveau.type = 'button'
+      nouveau.dataset.lotAction = texte.action.type
+      nouveau.addEventListener('click', () => void agirSurLot(id, nouveau))
+      ligne.append(nouveau)
+      bouton = nouveau
+    }
+    ecrire(bouton, texte.action.libelle)
+    // aria-disabled plutôt que disabled : un bouton désactivé perd le focus,
+    // et l'on garde sa place au clavier pendant la réponse du serveur. Une
+    // relance juste après une interruption, ou en attente de confirmation,
+    // reste inerte elle aussi.
+    const inerte = lotsEnVol.has(id)
+      || (texte.action.type === 'relancer' && (relanceInerte(interrompusIci.get(id), Date.now()) || relancesAConfirmer.has(id)))
+    if (inerte) bouton.setAttribute('aria-disabled', 'true')
+    else bouton.removeAttribute('aria-disabled')
+  }
+
+  // La confirmation d'une relance : une question et deux boutons, dans la
+  // colonne de texte, à gauche (dessous sur téléphone) — jamais à la place du
+  // bouton qu'on vient d'actionner.
+  function majConfirmationRelance(ligne: HTMLElement, lot: any, textes: HTMLElement | null) {
+    const id = String(lot.id)
+    let bloc = ligne.querySelector<HTMLElement>('.lot-envoi__confirmation')
+    if (!relancesAConfirmer.has(id)) {
+      bloc?.remove()
+      return
+    }
+    if (!bloc) {
+      bloc = document.createElement('div')
+      bloc.className = 'lot-envoi__confirmation'
+      bloc.setAttribute('role', 'group')
+      const question = document.createElement('p')
+      question.className = 'lot-envoi__question'
+      const oui = document.createElement('button')
+      oui.type = 'button'
+      oui.dataset.lotConfirmer = 'oui'
+      oui.textContent = 'Oui, relancer'
+      oui.addEventListener('click', () => void relancerLot(id, oui))
+      const non = document.createElement('button')
+      non.type = 'button'
+      non.dataset.lotConfirmer = 'non'
+      non.textContent = 'Non'
+      non.addEventListener('click', () => {
+        relancesAConfirmer.delete(id)
+        if (lotsEtat) lotsEtat.textContent = 'Relance abandonnée : rien n’a été programmé.'
+        rendreLots(lotsLus)
+        ligne.querySelector<HTMLButtonElement>(':scope > button')?.focus({ preventScroll: true })
+      })
+      bloc.append(question, oui, non)
+      textes?.append(bloc)
+    }
+    const question = bloc.querySelector<HTMLElement>('.lot-envoi__question')
+    if (question) {
+      ecrire(question, texteConfirmationRelance(Number(lot.a_relancer) || 0))
+      bloc.setAttribute('aria-label', question.textContent || '')
+    }
+    const oui = bloc.querySelector<HTMLButtonElement>('[data-lot-confirmer="oui"]')
+    if (oui) {
+      if (lotsEnVol.has(id)) oui.setAttribute('aria-disabled', 'true')
+      else oui.removeAttribute('aria-disabled')
+    }
+  }
+
+  function rendreLots(lots: any[]) {
+    if (!listeLots || !lotsProgrammes) return
+    lotsLus = lots
+    lotsProgrammes.hidden = !lots.length
+    const focusAvant = document.activeElement instanceof HTMLElement && listeLots.contains(document.activeElement)
+      ? document.activeElement
+      : null
+    const lotFocalise = focusAvant?.closest<HTMLElement>('[data-batch]')?.dataset.batch
+    const voulus = new Set(lots.map((lot) => String(lot.id)))
+    const existantes = new Map<string, HTMLElement>()
+    for (const ligne of listeLots.querySelectorAll<HTMLElement>(':scope > [data-batch]')) {
+      // Les lignes disparues d'abord : retirées après coup, elles feraient
+      // déplacer (donc perdre le focus de) celles qui restent.
+      if (voulus.has(ligne.dataset.batch || '')) existantes.set(ligne.dataset.batch || '', ligne)
+      else ligne.remove()
+    }
+    const maintenant = Date.now()
+    lots.forEach((lot, rang) => {
+      const ligne = existantes.get(String(lot.id)) || creerLigneLot(String(lot.id))
+      majLigneLot(ligne, lot, maintenant)
+      const aCettePlace = listeLots.children[rang] || null
+      if (aCettePlace !== ligne) listeLots.insertBefore(ligne, aCettePlace)
+    })
+    if (focusAvant && document.activeElement !== focusAvant) {
+      // Encore là (ligne déplacée) : le focus y revient. Bouton retiré : la
+      // ligne de son lot le reçoit, jamais le bouton qui le remplace — après
+      // une interruption, « Relancer » ne doit pas se trouver sous un second
+      // appui de la touche Entrée.
+      const repli = lotFocalise
+        ? listeLots.querySelector<HTMLElement>(`[data-batch="${CSS.escape(lotFocalise)}"]`)
+        : null
+      ;(focusAvant.isConnected ? focusAvant : repli)?.focus({ preventScroll: true })
+    }
+  }
+
+  // Le bouton de la ligne : « Interrompre » agit tout de suite ; « Relancer »
+  // ne fait que demander confirmation. Un clic sur un bouton inerte
+  // (aria-disabled) ne fait rien : des clics répétés au même endroit pendant
+  // le rechargement ne peuvent ni réinterrompre, ni relancer.
+  async function agirSurLot(id: string, bouton: HTMLButtonElement) {
+    if (!client || lotsEnVol.has(id) || bouton.getAttribute('aria-disabled') === 'true') return
+    const action = bouton.dataset.lotAction
+    if (action === 'relancer') {
+      if (relanceInerte(interrompusIci.get(id), Date.now())) return
+      relancesAConfirmer.add(id)
+      rendreLots(lotsLus)
+      if (lotsEtat) lotsEtat.textContent = 'Confirme la relance, à gauche de la ligne. Rien ne part avant.'
+      return
+    }
+    if (action !== 'interrompre') return
+    lotsEnVol.add(id)
+    bouton.setAttribute('aria-disabled', 'true')
+    let rechargerTout = false
+    try {
+      if (lotsEtat) lotsEtat.textContent = 'Interruption du lot…'
+      const { error } = await enVol(client.rpc('interrupt_send_batch', { _batch_id: id }))
+      if (!error) {
+        interrompusIci.set(id, Date.now())
+        if (lotsEtat) lotsEtat.textContent = 'Envois non démarrés annulés. Un message déjà en cours peut encore partir.'
+        rechargerTout = true
+      } else if (error.message === 'batch_not_interruptible') {
+        // Déjà interrompu (un autre onglet, ou un clic précédent) : c'est
+        // l'effet voulu, pas une erreur.
+        await chargerLots()
+        const relu = lotsLus.find((ligne) => String(ligne.id) === id)
+        if (relu?.statut === 'interrupted') {
+          interrompusIci.set(id, Date.now())
+          if (lotsEtat) lotsEtat.textContent = 'Ce lot est déjà interrompu : les envois non démarrés ne partiront pas.'
+        } else if (lotsEtat) {
+          lotsEtat.textContent = messageErreur(error.message)
+        }
+      } else if (lotsEtat) {
+        lotsEtat.textContent = messageErreur(error.message)
+      }
+      // Après un succès, les entreprises aussi : les candidatures annulées
+      // affichent « Reprendre ce message ». Le lot reste « en vol » jusqu'à la
+      // fin du rechargement.
+      if (rechargerTout) await charger()
+      else await chargerLots()
+    } finally {
+      lotsEnVol.delete(id)
+    }
+    rendreLots(lotsLus)
+    // Le « Relancer » qui prend la place reste inerte le temps prévu, puis
+    // s'active de lui-même.
+    if (interrompusIci.has(id)) window.setTimeout(() => rendreLots(lotsLus), RELANCE_INERTE_MS + 50)
+  }
+
+  // « Oui, relancer » : la relance elle-même (relancer_lot, 037).
+  async function relancerLot(id: string, bouton: HTMLButtonElement) {
+    if (!client || lotsEnVol.has(id) || bouton.getAttribute('aria-disabled') === 'true' || !relancesAConfirmer.has(id)) return
+    const lot = lotsLus.find((ligne) => String(ligne.id) === id)
+    const nombre = Number(lot?.a_relancer) || 0
+    lotsEnVol.add(id)
+    bouton.setAttribute('aria-disabled', 'true')
+    let rechargerTout = false
+    try {
+      if (lotsEtat) lotsEtat.textContent = 'Relance du lot…'
+      const { error } = await enVol(client.rpc('relancer_lot', { _batch_id: id }))
+      relancesAConfirmer.delete(id)
+      // Après un refus, rien n'a bougé côté serveur : le message le dit.
+      if (lotsEtat) lotsEtat.textContent = error ? messageRelance(error.message, error.details) : messageApresRelance(nombre)
+      rechargerTout = !error
+      if (rechargerTout) await charger()
+      else await chargerLots()
+    } finally {
+      lotsEnVol.delete(id)
+    }
+    rendreLots(lotsLus)
+    // Le bouton de confirmation a disparu : le focus revient à la ligne.
+    listeLots?.querySelector<HTMLElement>(`[data-batch="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+  }
+
+  // — Le suivi : toutes les 20 s tant qu'un lot est validé ou en cours, une
+  // fois juste après 18 h pour un lot du soir, jamais onglet caché. —
+  let minuteurLots = 0
+  let suiviLotsEnCours = false
+
+  function planifierSuiviLots() {
+    window.clearTimeout(minuteurLots)
+    minuteurLots = 0
+    if (document.visibilityState !== 'visible') return
+    const delai = delaiSuiviLots(lotsLus, Date.now())
+    if (delai === null) return
+    minuteurLots = window.setTimeout(() => void suivreLots(), delai)
+  }
+
+  async function suivreLots() {
+    minuteurLots = 0
+    if (!client || suiviLotsEnCours) return
+    suiviLotsEnCours = true
+    try {
+      // Un message est parti ou un lot a changé d'état : les fiches aussi.
+      // La mise à jour attend, comme les autres, la fin d'une saisie ou
+      // d'une écriture en vol.
+      if (await chargerLots()) await mettreAJourLaListe()
+    } finally {
+      suiviLotsEnCours = false
+      planifierSuiviLots()
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (delaiSuiviLots(lotsLus, Date.now()) !== null) void suivreLots()
+      return
+    }
+    window.clearTimeout(minuteurLots)
+    minuteurLots = 0
+  })
+
+  function selectionIds() {
+    return [...document.querySelectorAll<HTMLInputElement>('input[name="selection"]:checked')]
+      .map((caseCochee) => caseCochee.dataset.applicationId || '')
+      .filter(Boolean)
+  }
+
+  function actualiserLot() {
+    const ids = selectionIds()
+    if (selectionCompteur) selectionCompteur.textContent = String(ids.length)
+    const libelle = document.querySelector<HTMLElement>('#selection-libelle')
+    if (libelle) libelle.textContent = ids.length > 1 ? 'candidatures sélectionnées' : 'candidature sélectionnée'
+    if (validerLot) validerLot.disabled = ids.length < 1 || ids.length > 10
+    if (lot) lot.hidden = document.querySelectorAll('input[name="selection"]').length === 0
+  }
+
+  async function choisir(searchCompanyId: string, decision: 'kept' | 'removed', bouton: HTMLButtonElement) {
+    if (!client) return
+    bouton.disabled = true
+    const { error } = await enVol(client.rpc('decide_company', {
+      _search_company_id: searchCompanyId,
+      _decision: decision,
+    }))
+    if (error) {
+      bouton.disabled = false
+      const article = bouton.closest<HTMLElement>('.entreprise')
+      const zone = article?.querySelector<HTMLElement>('.entreprise__etat')
+      if (zone) zone.textContent = messageErreur(error.message)
+      return
+    }
+    await charger()
+  }
+
+  async function preparerMessage(searchCompanyId: string, bouton: HTMLButtonElement) {
+    if (!client) return
+    const article = bouton.closest<HTMLElement>('.entreprise')
+    const zone = article?.querySelector<HTMLElement>('.entreprise__etat')
+    bouton.disabled = true
+    if (zone) zone.textContent = 'Préparation du message…'
+    const { error } = await enVol(client.functions.invoke('prepare-application', { body: { searchCompanyId } }))
+    if (error) {
+      bouton.disabled = false
+      if (zone) zone.textContent = messageErreur(await codeDeFonction(error))
+      return
+    }
+    await charger()
+  }
+
+  // Ce que l'on sait d'une adresse, dit selon sa provenance réelle
+  // (contacts.verification_provider). « Vérifiée » n'est écrit que si la base
+  // dit `verified` : un fournisseur seul ne suffit pas à le promettre.
+  function libelleAdresse(contact: any) {
+    const fournisseur = String(contact?.verification_provider || '')
+    const verifiee = contact?.verification_status === 'verified'
+    const qui = [contact?.person_name, contact?.role_label].filter(Boolean).join(', ')
+    const fin = `${contact?.email}${qui ? ` (${qui})` : ''}`
+    // Relevée sur OpenStreetMap (ADRESSES_OSM) : saisie par un contributeur,
+    // jamais « publiée par l’entreprise » ; la licence ODbL exige la mention.
+    if (verifiee && fournisseur === 'smtp-spontao:valid:role:osm') {
+      return `Adresse relevée sur OpenStreetMap (© les contributeurs d’OpenStreetMap), vérifiée auprès du serveur de messagerie : ${fin}`
+    }
+    if (fournisseur.startsWith('osm:au_domaine:')) {
+      return `Adresse relevée sur OpenStreetMap (© les contributeurs d’OpenStreetMap), au domaine du site officiel, non vérifiée : ${fin}`
+    }
+    // La recherche élargie (cascade-adresses.mjs) : la provenance réelle,
+    // jamais « déduite ». Une boîte du groupe n'est pas celle de l'entreprise.
+    if (verifiee && /^smtp-spontao:valid:[a-z]+:groupe$/.test(fournisseur)) {
+      return `Adresse d’une société de son groupe, relevée sur le web et vérifiée auprès du serveur de messagerie du groupe : ${fin}`
+    }
+    if (verifiee && /^smtp-spontao:valid:[a-z]+:web$/.test(fournisseur)) {
+      return `Adresse relevée sur le web (annuaire ou page qui la cite), vérifiée auprès du serveur de messagerie de l’entreprise : ${fin}`
+    }
+    if (verifiee && fournisseur.startsWith('smtp-spontao:')) {
+      return `Adresse vérifiée auprès du serveur de messagerie de l’entreprise (déduite, non publiée par elle) : ${fin}`
+    }
+    if (verifiee && fournisseur.startsWith('site-officiel:publiee_verifiee:')) {
+      return `Adresse publiée par l’entreprise et vérifiée auprès de son serveur de messagerie : ${fin}`
+    }
+    if (verifiee && fournisseur.startsWith('hunter+smtp-spontao:')) {
+      return `Adresse proposée par Hunter, vérifiée auprès du serveur de messagerie de l’entreprise (non publiée par elle) : ${fin}`
+    }
+    if (verifiee) return `Contact vérifié : ${fin}`
+    if (fournisseur.startsWith('site-officiel:publiee_webmail:')) {
+      return `Adresse publiée sur le site officiel (boîte de messagerie grand public), non vérifiée : ${fin}`
+    }
+    if (fournisseur.startsWith('site-officiel:publiee_groupe:')) {
+      return `Adresse publiée sur le site de son groupe, non vérifiée : ${fin}`
+    }
+    return `Adresse publiée par l’entreprise, non vérifiée : ${fin}`
+  }
+
+  // — Trouver le contact, entreprise par entreprise. —
+  // discover-contact fait toute la recherche le temps d'un appel : site
+  // officiel, puis vérification auprès du serveur de messagerie de
+  // l'entreprise, à tour de rôle pour tout Spontao. Quand notre vérificateur
+  // ne peut pas la prendre à temps, la fonction répond verification_en_attente
+  // avec le délai annoncé (retryAfterS) : rien n'a été écrit ni décompté. Le
+  // bouton relance alors seul, deux fois au plus, après ce délai borné à 60 s
+  // et seulement page visible : un onglet oublié ne prend pas le tour d'un
+  // autre compte.
+  const ETATS_RECHERCHE = {
+    recherche: 'Recherche de l’adresse… Ceci peut prendre jusqu’à une minute.',
+    // L'appel peut dépasser la minute (site lent, tour du vérificateur) : une
+    // promesse dépassée ne reste pas affichée.
+    longue: 'Encore un instant : la recherche prend plus longtemps que d’habitude.',
+    verification: 'Vérification auprès du serveur de messagerie de l’entreprise…',
+  } as const
+  type EtatRecherche = keyof typeof ETATS_RECHERCHE
+  const RELANCES_AUTOMATIQUES = 2
+  const ATTENTE_MAX_S = 60
+  const DUREE_ANNONCEE_MS = 60_000
+
+  // Recherches en cours, par entreprise. Un nouveau rendu de la liste (une
+  // décision, une autre adresse trouvée) garde l'attente affichée et le bouton
+  // éteint : deux recherches de la même entreprise consommeraient deux fois le
+  // quota du vérificateur, partagé par tous.
+  const recherchesEnCours = new Map<string, EtatRecherche>()
+  // Restées sans réponse cette fois, et pourquoi : la raison survit au rendu,
+  // et le bouton ne revient pas quand recliquer ne changerait rien.
+  const sansReponse = new Map<string, string>()
+  // Les autres issues sans adresse, dites sur la fiche : adresse refusée par
+  // le serveur de l'entreprise au moment de garder, formule épuisée… Rien
+  // n'a été décompté dans aucun de ces cas.
+  const issuesAdresse = new Map<string, string>()
+  let selectionConservee = new Set<string>()
+  // Adresses déjà montrées : une adresse qui arrive se surligne une fois, comme
+  // une ligne qu'on vient d'ajouter au dossier.
+  let trouveesVues: Set<string> | null = null
+  let arrivees = new Set<string>()
+
+  const ficheDe = (lienId: string) =>
+    entreprises?.querySelector<HTMLElement>(`[data-lien="${CSS.escape(lienId)}"]`) || null
+
+  function afficherRecherche(lienId: string, etatRecherche: EtatRecherche) {
+    recherchesEnCours.set(lienId, etatRecherche)
+    const zone = ficheDe(lienId)?.querySelector<HTMLElement>('.entreprise__etat')
+    if (!zone) return
+    zone.textContent = ETATS_RECHERCHE[etatRecherche]
+    zone.classList.add('entreprise__etat--recherche')
+  }
+
+  // Attendre `ms`, puis que la page soit visible.
+  function attendrePageVisible(ms: number) {
+    return new Promise<void>((suite) => {
+      window.setTimeout(() => {
+        if (document.visibilityState === 'visible') return suite()
+        const reprendre = () => {
+          if (document.visibilityState !== 'visible') return
+          document.removeEventListener('visibilitychange', reprendre)
+          suite()
+        }
+        document.addEventListener('visibilitychange', reprendre)
+      }, ms)
+    })
+  }
+
+  type Echec = Awaited<ReturnType<typeof detailsDeFonction>>
+  type IssueAdresse = { echec: Echec | null; donnees: any }
+
+  // Un appel à discover-contact, avec les relances automatiques quand le
+  // vérificateur fait attendre. Partagé par « Trouver le contact » (liste) et
+  // par « Garder » (pile) : la même entreprise n'est jamais cherchée deux fois
+  // en même temps (recherchesEnCours). `suivre` reçoit chaque étape.
+  async function obtenirAdresse(lienId: string, suivre: (etape: EtatRecherche) => void): Promise<IssueAdresse> {
+    let echec: Echec | null = null
+    let donnees: any = null
+    try {
+      for (let relance = 0; ; relance += 1) {
+        suivre(relance === 0 ? 'recherche' : 'verification')
+        const minuteur = relance === 0
+          ? window.setTimeout(() => {
+            if (recherchesEnCours.get(lienId) === 'recherche') suivre('longue')
+          }, DUREE_ANNONCEE_MS)
+          : 0
+        // Pas d'enVol ici : recherchesEnCours garde déjà l'état de cette fiche
+        // d'un rendu à l'autre, et une adresse trouvée pour une entreprise ne
+        // doit pas attendre la fin de la recherche lente d'une autre.
+        const reponse = await client!.functions.invoke('discover-contact', { body: { searchCompanyId: lienId } })
+        window.clearTimeout(minuteur)
+        donnees = reponse.data
+        echec = reponse.error ? await detailsDeFonction(reponse.error) : null
+        if (echec?.code !== 'verification_en_attente' || relance >= RELANCES_AUTOMATIQUES) break
+        suivre('verification')
+        await attendrePageVisible(Math.min(echec.retryAfterS ?? ATTENTE_MAX_S, ATTENTE_MAX_S) * 1000)
+      }
+    } finally {
+      recherchesEnCours.delete(lienId)
+    }
+    return { echec, donnees }
+  }
+
+  // Ce qu'un échec laisse sur la fiche de la liste, d'un rendu à l'autre (le
+  // « rien » non conclu a sa propre carte : sansReponse).
+  function noterIssue(lienId: string, { echec }: IssueAdresse) {
+    issuesAdresse.delete(lienId)
+    if (!echec) return
+    if (echec.code === 'recherche_non_conclue') sansReponse.set(lienId, echec.raison)
+    else issuesAdresse.set(lienId, messageErreur(echec.code))
+  }
+
+  async function chercherContact(lienId: string, bouton: HTMLButtonElement) {
+    if (!client || recherchesEnCours.has(lienId)) return
+    // La suite ne reprend le focus que si la personne attendait sur ce
+    // bouton : jamais au détriment d'un autre travail commencé entre-temps.
+    const focusSurLeBouton = document.activeElement === bouton
+    sansReponse.delete(lienId)
+    issuesAdresse.delete(lienId)
+    bouton.disabled = true
+    const issue = await obtenirAdresse(lienId, (etape) => afficherRecherche(lienId, etape))
+    const { echec } = issue
+    if (echec && echec.code !== 'recherche_non_conclue') noterIssue(lienId, issue)
+
+    if (!echec) {
+      // Adresse enregistrée (et décomptée), portail ou « sans adresse » :
+      // c'est la base qui le dit, la liste est relue.
+      if (await mettreAJourLaListe()) {
+        const actif = document.activeElement
+        if (focusSurLeBouton && (!actif || actif === document.body)) {
+          ficheDe(lienId)?.querySelector<HTMLElement>('[data-action="draft"]:not([hidden]), .entreprise__etat a')?.focus()
+        }
+        return
+      }
+      const zone = ficheDe(lienId)?.querySelector<HTMLElement>('.entreprise__etat')
+      if (zone) {
+        zone.classList.remove('entreprise__etat--recherche')
+        zone.textContent = brouillonEnCorrection()
+          ? 'Réponse reçue : elle s’affichera dès que tes corrections en cours seront enregistrées.'
+          : 'Réponse reçue : elle s’affiche dans un instant.'
+      }
+      return
+    }
+
+    // La fiche a pu être redessinée pendant l'attente : on écrit dans
+    // l'actuelle, pas dans celle du clic.
+    const fiche = ficheDe(lienId)
+    const zone = fiche?.querySelector<HTMLElement>('.entreprise__etat')
+    const boutonActuel = fiche?.querySelector<HTMLButtonElement>('[data-action="contact"]')
+    zone?.classList.remove('entreprise__etat--recherche')
+    if (echec.code === 'recherche_non_conclue') {
+      // Rien de trouvé SANS rien conclure : dire pourquoi, et ne pas inviter à
+      // recliquer quand cela ne changera rien.
+      sansReponse.set(lienId, echec.raison)
+      if (zone) zone.textContent = texteSansReponse(echec.raison)
+      if (boutonActuel) boutonActuel.hidden = SANS_RELANCE.has(echec.raison)
+    } else if (zone) {
+      zone.textContent = messageErreur(echec.code)
+    }
+    if (boutonActuel) boutonActuel.disabled = false
+  }
+
+  function rendreEntreprise(lien: any, conteneur: HTMLElement | null = entreprises) {
+    if (!modele || !conteneur) return
+    const fragment = modele.content.cloneNode(true) as DocumentFragment
+    const article = fragment.querySelector<HTMLElement>('.entreprise')
+    if (!article) return
+    // Repère pour rendre le focus au même bouton après un nouveau rendu.
+    article.dataset.lien = lien.id
+    const societe = un<any>(lien.companies)
+    const contact = un<any>(lien.contacts)
+    const candidature = un<any>(lien.applications)
+    const nom = article.querySelector<HTMLElement>('h3')
+    const adresse = article.querySelector<HTMLElement>('.entreprise__adresse')
+    const raison = article.querySelector<HTMLElement>('.entreprise__raison')
+    const decision = article.querySelector<HTMLElement>('.entreprise__decision')
+    const rang = article.querySelector<HTMLElement>('.entreprise__rang')
+    const source = article.querySelector<HTMLAnchorElement>('.entreprise__source')
+    const zoneEtat = article.querySelector<HTMLElement>('.entreprise__etat')
+    if (nom) nom.textContent = nomAffiche(lien, societe)
+    if (adresse) adresse.textContent = adresseAffichee(societe)
+    if (raison) raison.textContent = lien.relevance_reason
+    if (decision) decision.textContent = lien.decision === 'kept' ? 'Gardée' : lien.decision === 'removed' ? 'Écartée' : 'À décider'
+    if (rang) rang.textContent = String(lien.rank).padStart(2, '0')
+    if (source && societe?.source_url) source.href = societe.source_url
+
+    const garder = article.querySelector<HTMLButtonElement>('[data-action="keep"]')
+    const ecarter = article.querySelector<HTMLButtonElement>('[data-action="remove"]')
+    const contactBouton = article.querySelector<HTMLButtonElement>('[data-action="contact"]')
+    const draftBouton = article.querySelector<HTMLButtonElement>('[data-action="draft"]')
+    if (garder) {
+      garder.hidden = lien.decision === 'kept'
+      garder.addEventListener('click', () => choisir(lien.id, 'kept', garder))
+    }
+    if (ecarter) {
+      ecarter.hidden = lien.decision === 'removed'
+      ecarter.addEventListener('click', () => choisir(lien.id, 'removed', ecarter))
+    }
+    // « published » : écrite sur le site officiel, relue par le serveur, non
+    // vérifiée. Envoyable, mais jamais présentée comme vérifiée.
+    const envoyable = ['verified', 'published'].includes(contact?.verification_status)
+    // Portail ou aucune adresse publiée : la réponse est connue, rien à
+    // relancer (et rien n'a été décompté).
+    const portail = !envoyable && lien.portail_url
+    const sansAdresse = !envoyable && !portail && lien.sans_adresse_le
+    // Une recherche en cours garde son attente et son bouton éteint d'un rendu
+    // à l'autre ; une recherche restée sans réponse garde sa raison, sans
+    // bouton quand recliquer ne changerait rien.
+    const aChercher = lien.decision === 'kept' && !envoyable && !portail && !sansAdresse
+    const enRecherche = aChercher ? recherchesEnCours.get(lien.id) : undefined
+    const motifSansReponse = aChercher && !enRecherche ? sansReponse.get(lien.id) : undefined
+    if (contactBouton) {
+      contactBouton.hidden = !aChercher || Boolean(motifSansReponse && SANS_RELANCE.has(motifSansReponse))
+      contactBouton.disabled = Boolean(enRecherche)
+      contactBouton.addEventListener('click', () => chercherContact(lien.id, contactBouton))
+    }
+    if (zoneEtat && enRecherche) {
+      zoneEtat.textContent = ETATS_RECHERCHE[enRecherche]
+      // Un trait de marqueur passe et repasse sous la ligne tant que la
+      // recherche dure, comme une ligne qu'on relit au surligneur.
+      zoneEtat.classList.add('entreprise__etat--recherche')
+    }
+    if (zoneEtat && motifSansReponse !== undefined) zoneEtat.textContent = texteSansReponse(motifSansReponse)
+    if (arrivees.has(lien.id)) article.classList.add('entreprise--arrivee')
+    if (zoneEtat && envoyable) zoneEtat.textContent = libelleAdresse(contact)
+    if (zoneEtat && portail) {
+      zoneEtat.textContent = 'Recrute par son site carrières : pas d’envoi par e-mail, rien n’est décompté. '
+      const lienPortail = document.createElement('a')
+      lienPortail.href = portail
+      lienPortail.target = '_blank'
+      lienPortail.rel = 'noreferrer'
+      lienPortail.textContent = 'Postuler sur son site carrières'
+      zoneEtat.append(lienPortail)
+    }
+    if (zoneEtat && sansAdresse) {
+      zoneEtat.textContent = 'Aucune adresse trouvée pour cette entreprise : rien n’est décompté.'
+    }
+    // Une issue connue de cette session (adresse refusée au « Garder »,
+    // formule épuisée) dit mieux que « à chercher » pourquoi l'adresse manque.
+    const issue = lien.decision === 'kept' && !envoyable && !portail && !enRecherche ? issuesAdresse.get(lien.id) : undefined
+    if (zoneEtat && issue) zoneEtat.textContent = issue
+    if (draftBouton) {
+      draftBouton.hidden = !envoyable || Boolean(candidature)
+      draftBouton.addEventListener('click', () => preparerMessage(lien.id, draftBouton))
+    }
+
+    // Une candidature annulée ou définitivement échouée est sortie de l'état
+    // « brouillon », donc approve_send_batch la refuse. Son crédit a été rendu :
+    // la reprise la ramène à l'état de brouillon pour qu'elle redevienne
+    // approuvable. Sans ce bouton, le contact vérifié et le message relu étaient
+    // perdus sans recours.
+    const reprendreBouton = article.querySelector<HTMLButtonElement>('[data-action="resume"]')
+    const reprenable = candidature?.status === 'cancelled' || candidature?.status === 'failed'
+    if (reprendreBouton) {
+      reprendreBouton.hidden = !reprenable
+      reprendreBouton.addEventListener('click', async () => {
+        if (!client || !candidature) return
+        reprendreBouton.disabled = true
+        if (zoneEtat) zoneEtat.textContent = 'Reprise du message…'
+        const { error } = await enVol(client.rpc('resume_applications', {
+          _application_ids: [candidature.id],
+        }))
+        if (error) {
+          if (zoneEtat) zoneEtat.textContent = messageErreur(error.message)
+          reprendreBouton.disabled = false
+          return
+        }
+        await charger()
+      })
+    }
+    if (reprenable && zoneEtat) {
+      zoneEtat.textContent =
+        candidature?.status === 'cancelled'
+          ? 'Envoi annulé. Tu peux reprendre ce message.'
+          : 'Envoi échoué. Tu peux reprendre ce message.'
+    }
+
+    // Un travail resté à « sending » après l'arrêt du service n'est jamais
+    // repris automatiquement : ce serait risquer d'envoyer deux fois la même
+    // candidature. Et comme la portée accordée est `gmail.send` seule, le
+    // produit ne peut pas aller vérifier. Seule la personne peut : c'est sa
+    // boîte. Ce bloc est la porte de sortie ; sans lui, la candidature, son
+    // crédit et même la suppression du compte restaient bloqués.
+    const DELAI_INCERTAIN = 15 * 60 * 1000
+    const tache = un<any>(candidature?.delivery_jobs)
+    const debutEnvoi = tache?.locked_at ? Date.parse(tache.locked_at) : Number.NaN
+    const envoiEnCours = tache?.status === 'sending'
+    const envoiIncertain =
+      envoiEnCours && Number.isFinite(debutEnvoi) && debutEnvoi < Date.now() - DELAI_INCERTAIN
+    if (envoiEnCours && !envoiIncertain && zoneEtat) {
+      zoneEtat.textContent = 'Envoi en cours…'
+    }
+
+    const blocIncertain = article.querySelector<HTMLElement>('.incertain')
+    const suiteIncertain = article.querySelector<HTMLElement>('.incertain__suite')
+    const boutonRetrouve = article.querySelector<HTMLButtonElement>('[data-action="uncertain-found"]')
+    const boutonAbsent = article.querySelector<HTMLButtonElement>('[data-action="uncertain-missing"]')
+    if (blocIncertain) blocIncertain.hidden = !envoiIncertain
+    if (envoiIncertain && boutonRetrouve && boutonAbsent) {
+      const trancher = async (retrouve: boolean) => {
+        if (!client || !candidature) return
+        boutonRetrouve.disabled = true
+        boutonAbsent.disabled = true
+        if (suiteIncertain) suiteIncertain.textContent = 'Enregistrement…'
+        const { error } = await enVol(client.rpc('resolve_uncertain_send', {
+          _job_id: tache.id,
+          _found_in_sent: retrouve,
+          _stuck_for: '15 minutes',
+        }))
+        if (error) {
+          if (suiteIncertain) suiteIncertain.textContent = messageErreur(error.message)
+          boutonRetrouve.disabled = false
+          boutonAbsent.disabled = false
+          return
+        }
+        await charger()
+      }
+
+      boutonRetrouve.addEventListener('click', () => trancher(true))
+
+      // Deux temps pour ce seul choix : si le message était bien parti,
+      // l'entreprise le recevra deux fois. La personne doit lire cette phrase
+      // avant de confirmer, pas après.
+      boutonAbsent.addEventListener('click', () => {
+        if (boutonAbsent.dataset.confirme === 'oui') {
+          void trancher(false)
+          return
+        }
+        boutonAbsent.dataset.confirme = 'oui'
+        boutonAbsent.textContent = 'Confirmer : rien d’envoyé'
+        if (suiteIncertain) {
+          suiteIncertain.textContent =
+            'Tu pourras reprendre ce message. Si le message était malgré tout parti, l’entreprise le recevra deux fois.'
+        }
+      })
+    }
+
+    // La marque survit à la reprise, exprès : c'est au moment de réapprouver
+    // qu'elle sert à quelque chose.
+    const alerte = article.querySelector<HTMLElement>('.entreprise__alerte')
+    if (alerte) {
+      const aDouteAnterieur = Boolean(candidature?.uncertain_send_at) && !envoiIncertain
+      alerte.hidden = !aDouteAnterieur
+      if (aDouteAnterieur) {
+        alerte.textContent =
+          'Un envoi précédent vers cette entreprise est resté incertain et tu ne l’avais pas retrouvé. Si tu renvoies ce message, elle pourrait le recevoir deux fois.'
+      }
+    }
+
+    const formulaire = article.querySelector<HTMLFormElement>('.brouillon')
+    if (formulaire && candidature?.status === 'draft') {
+      formulaire.hidden = false
+      const objet = formulaire.elements.namedItem('subject') as HTMLInputElement
+      const corps = formulaire.elements.namedItem('body') as HTMLTextAreaElement
+      const caseSelection = formulaire.elements.namedItem('selection') as HTMLInputElement
+      objet.value = candidature.subject
+      corps.value = candidature.body
+      formulaire.dataset.savedSubject = candidature.subject
+      formulaire.dataset.savedBody = candidature.body
+      const etatBrouillon = formulaire.querySelector<HTMLElement>('.brouillon__etat')
+      const modificationsEnAttente = () => correctionsNonEnregistrees(
+        { subject: objet.value, body: corps.value },
+        { subject: formulaire.dataset.savedSubject, body: formulaire.dataset.savedBody },
+        formulaire.dataset.enregistrement === 'oui',
+      )
+      const signalerCorrection = () => {
+        if (etatBrouillon) etatBrouillon.textContent = modificationsEnAttente()
+          ? 'Corrections non enregistrées : enregistre-les avant de valider le lot.'
+          : ''
+      }
+      objet.addEventListener('input', signalerCorrection)
+      corps.addEventListener('input', signalerCorrection)
+      caseSelection.dataset.applicationId = candidature.id
+      // Un nouveau rendu (une adresse trouvée, une décision) ne doit pas
+      // défaire la sélection du lot en cours de constitution.
+      caseSelection.checked = selectionConservee.has(candidature.id)
+      caseSelection.addEventListener('change', () => {
+        const selection = selectionIds()
+        if (selection.length > 10) {
+          caseSelection.checked = false
+          if (lotEtat) lotEtat.textContent = 'Un lot contient dix candidatures au maximum.'
+        }
+        actualiserLot()
+      })
+      formulaire.addEventListener('submit', async (evenement) => {
+        evenement.preventDefault()
+        if (!client || !formulaire.reportValidity()) return
+        const bouton = formulaire.querySelector<HTMLButtonElement>('button[type="submit"]')
+        if (bouton) bouton.disabled = true
+        const sujetEnvoye = objet.value
+        const messageEnvoye = corps.value
+        formulaire.dataset.enregistrement = 'oui'
+        const { error } = await enVol(client.rpc('update_application_draft', {
+          _application_id: candidature.id,
+          _subject: sujetEnvoye,
+          _body: messageEnvoye,
+        }))
+        delete formulaire.dataset.enregistrement
+        if (!error) {
+          const sujetEnregistre = sujetEnvoye.trim()
+          const messageEnregistre = messageEnvoye.trim()
+          formulaire.dataset.savedSubject = sujetEnregistre
+          formulaire.dataset.savedBody = messageEnregistre
+          // La base retire les espaces de bord ; l'écran doit refléter
+          // exactement la version sauvegardée, sans écraser une saisie plus récente.
+          if (objet.value === sujetEnvoye) objet.value = sujetEnregistre
+          if (corps.value === messageEnvoye) corps.value = messageEnregistre
+        }
+        if (etatBrouillon) etatBrouillon.textContent = error
+          ? messageErreur(error.message)
+          : modificationsEnAttente()
+            ? 'De nouvelles corrections restent à enregistrer avant de valider le lot.'
+            : 'Corrections enregistrées.'
+        if (bouton) bouton.disabled = false
+      })
+    }
+
+    conteneur.append(fragment)
+  }
+
+  async function charger() {
+    if (!client || !etat) return
+    // Tout chargement relit la liste : une mise à jour différée est servie.
+    miseAJourDifferee = false
+    if (!identifiantValide.test(rechercheId)) {
+      etat.textContent = 'Ce lien de recherche est incomplet.'
+      return
+    }
+    const { data: userData } = await client.auth.getUser()
+    if (!userData.user) {
+      etat.textContent = 'Connecte-toi pour ouvrir ce dossier.'
+      if (connexion) connexion.hidden = false
+      return
+    }
+    await chargerGmailEtLots(userData.user.id)
+
+    const lecturePreparation = lirePreparation()
+    const { data, error } = await client
+      .from('searches')
+      .select(`
+        id,status,failure_reason,started_at,
+        candidate_profiles(contract,target_role,target_roles,city,radius_km,nationwide),
+        search_companies(
+          id,rank,decision,relevance_reason,portail_url,sans_adresse_le,activite,nom_usage,presentation,
+          companies(name,address_line,postal_code,city,source_url),
+          contacts(id,email,verification_status,verification_provider,verified_at,person_name,role_label,source_url),
+          applications(
+            id,subject,body,status,uncertain_send_at,
+            delivery_jobs(id,status,locked_at)
+          )
+        )
+      `)
+      .eq('id', rechercheId)
+      .single()
+    if (error || !data) {
+      etat.textContent = 'Ce dossier est introuvable ou ne t’appartient pas.'
+      return
+    }
+
+    // Une recherche coupée net reste « running » sans que rien ne tourne. Le
+    // dire, et rouvrir la relance : sinon l'écran annonce une recherche en
+    // cours pour toujours, sans aucune action possible.
+    const DELAI_RECHERCHE_MORTE = 10 * 60 * 1000
+    const departRecherche = data.started_at ? Date.parse(data.started_at) : Number.NaN
+    const rechercheAbandonnee =
+      data.status === 'running' &&
+      (!Number.isFinite(departRecherche) || departRecherche < Date.now() - DELAI_RECHERCHE_MORTE)
+
+    if (data.status === 'draft' || data.status === 'failed') {
+      etat.textContent = data.status === 'failed'
+        ? 'La recherche précédente s’est interrompue. Tu peux la relancer.'
+        : 'Le dossier est prêt. Rien ne sera contacté à cette étape.'
+      if (lancer) lancer.hidden = false
+      if (lancementAuto && data.status === 'draft') {
+        lancementAuto = false
+        // Le paramètre part de l'adresse : recharger la page ne relance rien.
+        const parametres = new URLSearchParams(window.location.search)
+        parametres.delete('lancer')
+        window.history.replaceState({}, '', `${window.location.pathname}?${parametres}`)
+        window.setTimeout(() => lancer?.click(), 0)
+      }
+    } else if (rechercheAbandonnee) {
+      etat.textContent =
+        'La recherche s’est arrêtée sans le dire. Rien ne tourne en ce moment : tu peux la relancer.'
+      if (lancer) lancer.hidden = false
+    } else if (data.status === 'running') {
+      etat.textContent = 'Recherche des entreprises en cours…'
+      if (lancer) lancer.hidden = true
+    } else {
+      etat.textContent = 'Recherche terminée. Examine chaque ligne avant de poursuivre.'
+      if (lancer) lancer.hidden = true
+    }
+
+    // Vue « en cours » au chargement précédent, prête maintenant : la
+    // recherche vient de finir dans un autre onglet, sa préparation suit.
+    const vientDeFinir = rechercheEnCoursAilleurs && data.status === 'ready'
+    rechercheStatut = data.status
+    rechercheEnCoursAilleurs = data.status === 'running' && !rechercheAbandonnee && !lancementEnCours
+    // Pour annoncer une pile qui se remplit au rechargement (après « Préparer
+    // d'autres entreprises », un élargissement…), pas au premier affichage.
+    const avantPile = enAttente.length
+    const pileDejaVue = pileDejaRendue
+    const avantPreparation = appliquerLecture(await lecturePreparation)
+    if (vientDeFinir && !preparation) attenteDemarrageJusqua = Date.now() + ATTENTE_DEMARRAGE_MS
+
+    const lignes = [...(data.search_companies || [])].sort((a: any, b: any) => a.rank - b.rank)
+    toutesLignes = lignes
+    lignesParId = new Map(lignes.map((ligne: any) => [ligne.id, ligne]))
+    // Un élément dont l'entreprise reste illisible après ce rechargement ne
+    // déclenchera pas un rechargement à chaque sondage.
+    inconnuesIgnorees = new Set([...elementsParLien.keys()].filter((id) => !lignesParId.has(id)))
+    // Les entreprises pas encore tranchées vont dans la pile de cartes —
+    // celles dont l'adresse est prête, depuis 036 ; la liste ne montre que
+    // celles déjà triées, là où se poursuit le travail.
+    triees = lignes.filter((ligne: any) => ligne.decision !== 'pending')
+    triTotal = lignes.length
+    recalculerPile()
+    rendreListe()
+    rendreTri()
+    if (pileDejaVue) annoncerTransition(avantPreparation, avantPile)
+    planifierSondage()
+    // Les offres publiées arrivent à part : leur source peut être lente ou
+    // muette, les entreprises n'attendent jamais après elle.
+    if (data.status !== 'draft') {
+      void chargerOffres()
+      void montrerAnnonces(Array.isArray(data.candidate_profiles) ? data.candidate_profiles[0] : data.candidate_profiles)
+    }
+  }
+
+  // — Les annonces des sites d'emploi : des liens, une seule fois par page. —
+  let annoncesMontrees = false
+
+  async function montrerAnnonces(profil: any) {
+    const zone = document.querySelector<HTMLElement>('#annonces')
+    const groupes = document.querySelector<HTMLElement>('#annonces-groupes')
+    if (!zone || !groupes || !profil || annoncesMontrees) return
+    annoncesMontrees = true
+    const code = profil.nationwide || profil.contract === 'stage' ? null : await codeDeLaCommune(profil.city)
+    const liste = liensOffres(profil, code)
+    groupes.replaceChildren(...liste.map(({ metier, liens }: { metier: string, liens: { site: string, url: string }[] }) => {
+      const groupe = document.createElement('div')
+      groupe.className = 'annonces__groupe'
+      const titre = document.createElement('h3')
+      titre.textContent = metier
+      const rangee = document.createElement('ul')
+      rangee.append(...liens.map(({ site, url }) => {
+        const element = document.createElement('li')
+        const lien = document.createElement('a')
+        lien.className = 'bouton-app bouton-app--contour'
+        lien.href = url
+        lien.target = '_blank'
+        lien.rel = 'noopener noreferrer'
+        lien.textContent = site
+        lien.setAttribute('aria-label', `${site} : offres pour ${metier} (nouvel onglet)`)
+        element.append(lien)
+        return element
+      }))
+      groupe.append(titre, rangee)
+      return groupe
+    }))
+    zone.hidden = liste.length === 0
+  }
+
+  // — Les offres publiées (045), dans la même pile que les entreprises. —
+  let offres: any[] = []
+  let offresDemandees = false
+
+  async function lireOffres() {
+    if (!client) return
+    const { data, error } = await client.from('offres_publiees')
+      .select('id,intitule,entreprise,par_une_ecole,lieu,distance_km,extrait,diplome,contrat,debut_le,url,diffuseur,publiee_le,expire_le,rang,decision,postulee_le')
+      .eq('search_id', rechercheId)
+      .order('rang')
+    // Table absente ou lecture impossible : la pile reste celle des entreprises.
+    if (error || !data) return
+    // Une décision prise pendant la lecture reste celle de l'écran.
+    const decidees = new Map(offres.map((ligne) => [ligne.id, ligne]))
+    offres = data.map((offre: any) => {
+      const id = `offre-${offre.id}`
+      const connue = decidees.get(id)
+      if (connue && connue.decision !== 'pending' && offre.decision === 'pending') offre.decision = connue.decision
+      return { id, rank: offre.rang, decision: offre.decision, offre }
+    })
+    servirPile()
+    rendreOffres()
+  }
+
+  async function chargerOffres() {
+    await lireOffres()
+    if (!client || offresDemandees) return
+    offresDemandees = true
+    // Le serveur borne lui-même les appels à la source (une lecture par six
+    // heures) et répond « deja_lu » entre-temps.
+    const { data, error } = await client.functions.invoke('search-offers', { body: { searchId: rechercheId } })
+    if (!error && data?.etat === 'ok') await lireOffres()
+  }
+
+  async function trancherOffre(ligne: any, decision: 'kept' | 'removed', carte?: HTMLElement) {
+    if (!client || decisionEnCours || enAttente[0] !== ligne) return
+    decisionEnCours = true
+    if (triEtat) triEtat.textContent = ''
+    if (carte) await envoler(carte, decision === 'kept' ? 1 : -1)
+    retirerDeLaPile(ligne.id)
+    ligne.decision = decision
+    ligne.offre.decision = decision
+    decisionEnCours = false
+    if (pileARefaire) recalculerPile()
+    rendreTri()
+    rendreOffres()
+    const { error } = await enVol(client.rpc('decider_offre', { _offre_id: ligne.offre.id, _decision: decision }))
+    if (error) {
+      ligne.decision = 'pending'
+      ligne.offre.decision = 'pending'
+      ordrePile = [ligne.id, ...ordrePile.filter((id) => id !== ligne.id)]
+      servirPile()
+      rendreOffres()
+      if (triEtat) triEtat.textContent = 'Ton choix n’a pas pu être enregistré. Réessaie dans un instant.'
+      return
+    }
+    if (triEtat && decision === 'kept') triEtat.textContent = 'Offre gardée. Tu peux postuler juste en dessous, c’est gratuit.'
+  }
+
+  async function changerOffre(ligne: any, bouton: HTMLButtonElement, appel: () => PromiseLike<any>, reussite: (data: any) => string) {
+    bouton.disabled = true
+    const { data, error } = await enVol(appel())
+    bouton.disabled = false
+    if (offresEtat) offresEtat.textContent = error ? 'Rien n’a été enregistré. Réessaie dans un instant.' : reussite(data)
+    if (error) {
+      bouton.focus({ preventScroll: true })
+      return
+    }
+    rendreOffres()
+    // La liste vient d'être redessinée : le focus revient sur la même offre,
+    // ou sur le titre si elle est partie.
+    const suite = offresListe?.querySelector<HTMLElement>(`[data-offre="${CSS.escape(ligne.id)}"] .offre__noter`)
+    ;(suite || document.querySelector<HTMLElement>('#offres-titre'))?.focus({ preventScroll: true })
+  }
+
+  function rendreOffres() {
+    if (!offresZone || !offresListe || !offreModele) return
+    const gardees = offres.filter((ligne) => ligne.decision === 'kept')
+    offresZone.hidden = gardees.length === 0 && !offresEtat?.textContent
+    offresListe.replaceChildren(...gardees.map((ligne) => {
+      const element = (offreModele.content.cloneNode(true) as DocumentFragment).querySelector<HTMLElement>('.offre')!
+      element.dataset.offre = ligne.id
+      const textes = offreGardee(ligne.offre)
+      element.querySelector('.offre__titre')!.textContent = textes.titre
+      element.querySelector('.offre__employeur')!.textContent = textes.employeur
+      element.querySelector('.offre__lieu')!.textContent = textes.lieu
+      const postulee = element.querySelector<HTMLElement>('.offre__postulee')!
+      postulee.textContent = textes.postulee
+      postulee.hidden = !textes.postulee
+      const lien = element.querySelector<HTMLAnchorElement>('.offre__postuler')!
+      lien.href = ligne.offre.url
+      lien.setAttribute('aria-label', `Postuler sur l’annonce : ${textes.titre} (nouvel onglet)`)
+      const noter = element.querySelector<HTMLButtonElement>('.offre__noter')!
+      noter.textContent = textes.postulee ? 'Pas encore postulé' : 'J’ai postulé'
+      noter.addEventListener('click', () => void changerOffre(ligne, noter,
+        () => client!.rpc('noter_offre_postulee', { _offre_id: ligne.offre.id, _postulee: !ligne.offre.postulee_le }),
+        (quand) => {
+          ligne.offre.postulee_le = quand
+          return quand ? 'C’est noté : tu as postulé.' : 'C’est noté : pas encore postulé.'
+        }))
+      const retirer = element.querySelector<HTMLButtonElement>('.offre__retirer')!
+      retirer.setAttribute('aria-label', `Écarter l’offre ${textes.titre}`)
+      retirer.addEventListener('click', () => void changerOffre(ligne, retirer,
+        () => client!.rpc('decider_offre', { _offre_id: ligne.offre.id, _decision: 'removed' }),
+        () => {
+          ligne.decision = ligne.offre.decision = 'removed'
+          ligne.offre.postulee_le = null
+          return 'Offre écartée.'
+        }))
+      return element
+    }))
+  }
+
+  // — Les entreprises à trier, et celles déjà triées. —
+  let enAttente: any[] = []
+  let triees: any[] = []
+  let triTotal = 0
+
+  // — La préparation des adresses (036). —
+  type Preparation = {
+    id: string
+    statut: 'en_cours' | 'terminee'
+    objectif: number
+    plafond_entreprises: number
+    examinees: number
+    pretes: number
+    sans_adresse: number
+    portails: number
+    rayon_km: number | null
+    elargissements: number
+    zone_epuisee: boolean
+    motif_fin: string | null
+  }
+  type ElementPreparation = { statut: string; nature: string | null; motif: string | null; prochain_essai_le: string | null }
+  type LecturePreparation =
+    | { etat: 'ok'; preparation: Preparation | null; elements: Map<string, ElementPreparation> }
+    | { etat: 'absente_du_schema' }
+    | { etat: 'erreur' }
+
+  // La table existe (036 appliquée) ; faux seulement quand PostgREST dit ne
+  // pas la connaître : l'écran garde alors l'ancien tri, sans panneau.
+  let schemaPreparation = true
+  let preparation: Preparation | null = null
+  let preparationLue = false
+  // Aucune lecture n'a encore abouti et la dernière a échoué : on ne sait pas
+  // si la recherche a une préparation, la pile reste vide en attendant.
+  let lectureEnSuspens = false
+  // La recherche vient de finir dans un autre onglet : search-companies crée
+  // la préparation juste après l'avoir marquée prête. Quelques secondes de
+  // suivi évitent de montrer entre-temps l'ancien tri de cent cartes. Horloge
+  // du navigateur seule : aucune comparaison avec une heure du serveur.
+  let attenteDemarrageJusqua = 0
+  const ATTENTE_DEMARRAGE_MS = 15_000
+  let elementsParLien = new Map<string, ElementPreparation>()
+  // La dernière fois que la page a vu la préparation changer (horloge du
+  // navigateur) : au-delà de cinq minutes sans nouvelle, le trait se fige et
+  // l'écran le dit (sansNouvelleDepuis).
+  let signatureVue = ''
+  let derniereNouvelle = Number.NaN
+  let toutesLignes: any[] = []
+  let lignesParId = new Map<string, any>()
+  let inconnuesIgnorees = new Set<string>()
+  // L'ordre de la pile, par identifiant : stable d'un sondage à l'autre.
+  let ordrePile: string[] = []
+  let lignesExaminees: Record<'portail' | 'sans_adresse', any[]> = { portail: [], sans_adresse: [] }
+  // Un sondage arrivé pendant qu'une carte est tenue ou tranchée : la pile
+  // sera recalculée au lâcher ou à la fin de la décision.
+  let pileARefaire = false
+  let pileDejaRendue = false
+  let rechercheStatut = ''
+  let rechercheEnCoursAilleurs = false
+  let lancementEnCours = false
+  let etatPanneau = 'cache'
+
+  const demarrageAttendu = () => !preparation && Date.now() < attenteDemarrageJusqua
+  // 'preparation' : la pile ne montre que les adresses prêtes. 'ancien' : base
+  // sans 036, ou recherche sans préparation (antérieure à 036, ou préparation
+  // refusée au lancement) — toutes les entreprises en cartes, « Garder » sans
+  // adresse, puis « Trouver le contact » sur chaque gardée, comme avant.
+  const modeTri = () =>
+    modeDuTri({ schema: schemaPreparation, preparation, lectureEnSuspens, demarrageAttendu: demarrageAttendu() })
+
+  const COLONNES_PREPARATION =
+    'id,statut,objectif,plafond_entreprises,examinees,pretes,sans_adresse,portails,rayon_km,elargissements,zone_epuisee,motif_fin'
+
+  async function lirePreparation(): Promise<LecturePreparation> {
+    if (!client) return { etat: 'erreur' }
+    const { data, error } = await client
+      .from('preparations_adresses')
+      .select(COLONNES_PREPARATION)
+      .eq('search_id', rechercheId)
+      .maybeSingle()
+    if (error) return tableAbsente(error) ? { etat: 'absente_du_schema' } : { etat: 'erreur' }
+    if (!data) return { etat: 'ok', preparation: null, elements: new Map() }
+    // 400 éléments au plus par préparation (plafond payant), 1 000 par la
+    // contrainte : une seule page suffit. Ni adresse ni domaine dans ces
+    // colonnes : la provenance, et pour une entreprise qui attend, son code
+    // et l'heure de sa reprise.
+    const lecture = await client
+      .from('preparation_elements')
+      .select('search_company_id,statut,nature,motif,prochain_essai_le')
+      .eq('preparation_id', (data as Preparation).id)
+      .range(0, 999)
+    if (lecture.error) return { etat: 'erreur' }
+    return {
+      etat: 'ok',
+      preparation: data as Preparation,
+      elements: new Map((lecture.data || []).map((element: any) => [
+        element.search_company_id,
+        { statut: element.statut, nature: element.nature, motif: element.motif, prochain_essai_le: element.prochain_essai_le },
+      ])),
+    }
+  }
+
+  // Rend la préparation d'avant, pour annoncer ce qui vient de changer.
+  function appliquerLecture(lecture: LecturePreparation) {
+    const avant = preparation
+    if (lecture.etat === 'absente_du_schema') {
+      schemaPreparation = false
+      preparation = null
+      elementsParLien = new Map()
+      lectureEnSuspens = false
+      return avant
+    }
+    if (lecture.etat === 'erreur') {
+      // Une panne passagère garde ce qui était affiché ; avant toute lecture
+      // réussie, la pile reste vide plutôt que de montrer une entreprise dont
+      // l'adresse n'est peut-être pas prête.
+      if (!preparationLue) lectureEnSuspens = true
+      return avant
+    }
+    schemaPreparation = true
+    preparationLue = true
+    lectureEnSuspens = false
+    preparation = lecture.preparation
+    elementsParLien = lecture.elements
+    if (preparation) attenteDemarrageJusqua = 0
+    const signature = signaturePreparation(preparation, elementsParLien.size)
+    if (signature !== signatureVue) {
+      signatureVue = signature
+      derniereNouvelle = Date.now()
+    }
+    return avant
+  }
+
+  function recalculerPile() {
+    pileARefaire = false
+    const mode = modeTri()
+    // La carte en cours de décision reste en tête jusqu'à la fin du geste,
+    // même si un rechargement la dit déjà gardée.
+    const enDecision = decisionEnCours ? enAttente[0]?.id : undefined
+    const candidates = toutesLignes.filter((ligne) =>
+      ligne.id === enDecision ||
+      (ligne.decision === 'pending' &&
+        (mode === 'ancien' || elementsParLien.get(ligne.id)?.statut === 'prete')))
+    const offresATrier = offres.filter((ligne) =>
+      ligne.id === enDecision || (ligne.decision === 'pending' && offreAMontrer(ligne.offre)))
+    ordrePile = melangerPile(ordonnerPile(ordrePile, [...candidates, ...offresATrier]), {
+      precedent: ordrePile,
+      offres: offresATrier,
+    })
+    const offresParId = new Map(offresATrier.map((ligne) => [ligne.id, ligne]))
+    enAttente = ordrePile.map((id) => lignesParId.get(id) || offresParId.get(id)).filter(Boolean)
+    // Examinées sans adresse : ni carte, ni bouton. toutesLignes est déjà
+    // dans l'ordre de pertinence.
+    lignesExaminees = { portail: [], sans_adresse: [] }
+    if (mode !== 'preparation') return
+    for (const ligne of toutesLignes) {
+      if (ligne.decision !== 'pending') continue
+      const categorie = categorieExaminee(elementsParLien.get(ligne.id)?.statut)
+      if (categorie) lignesExaminees[categorie].push(ligne)
+    }
+  }
+
+  function retirerDeLaPile(id: string) {
+    ordrePile = ordrePile.filter((autre) => autre !== id)
+    enAttente = enAttente.filter((ligne) => ligne.id !== id)
+  }
+
+  // Ce qui se lit sur la pile peut attendre : une carte tenue ou une décision
+  // en cours ne se redessine pas sous le doigt.
+  function pileOccupee() {
+    return decisionEnCours || Boolean(triPile?.querySelector('.carte--tenue'))
+  }
+
+  function servirPile() {
+    if (pileOccupee()) {
+      pileARefaire = true
+      return
+    }
+    recalculerPile()
+    rendreTri()
+  }
+
+  function rendreTri() {
+    if (!tri) return
+    // Le focus était sur Garder/Écarter et la pile se vide : les boutons
+    // disparaissent, le focus passe au titre du panneau qui prend la place.
+    const focusDansLesBoutons = Boolean(triBoutons && document.activeElement && triBoutons.contains(document.activeElement))
+    etatPanneau = etatDuPanneau({
+      schema: schemaPreparation,
+      lancement: lancementEnCours,
+      rechercheEnCours: rechercheEnCoursAilleurs,
+      rechercheTerminee: rechercheStatut === 'ready',
+      preparation,
+      lectureEnSuspens,
+      demarrageAttendu: demarrageAttendu(),
+      pileVide: enAttente.length === 0,
+    })
+    tri.hidden = etatPanneau === 'cache' && enAttente.length === 0 && !(modeTri() === 'ancien' && triTotal > 0)
+    rendrePile()
+    rendrePrepa()
+    rendreExaminees()
+    if (focusDansLesBoutons && triBoutons?.hidden && prepaSocle && !prepaSocle.hidden) {
+      prepaTitre?.focus({ preventScroll: true })
+    }
+  }
+
+  // — Le panneau d'attente. —
+  let compteursAffiches: string[] = []
+
+  function rendreCompteurs() {
+    if (!prepaCompteurs) return
+    const visibles = Boolean(preparation) && ['attente', 'suite', 'fini'].includes(etatPanneau)
+    prepaCompteurs.hidden = !visibles
+    if (!visibles || !preparation) {
+      compteursAffiches = []
+      return
+    }
+    const morceaux = compteursDePreparation(preparation)
+    // Inchangé : rien à réécrire, rien à réannoncer.
+    if (morceaux.join('|') === compteursAffiches.join('|')) return
+    const avant = compteursAffiches
+    compteursAffiches = morceaux
+    const noeuds: Node[] = []
+    morceaux.forEach((texte, index) => {
+      if (index) {
+        const separateur = document.createElement('span')
+        separateur.className = 'prepa__sep'
+        separateur.setAttribute('aria-hidden', 'true')
+        separateur.textContent = ' · '
+        noeuds.push(separateur)
+      }
+      const morceau = document.createElement('span')
+      morceau.className = 'prepa__nombre'
+      // Seul un nombre qui monte pendant le suivi est marqué, une fois.
+      if (avant.length && avant[index] !== texte) morceau.classList.add('prepa__nombre--neuf')
+      morceau.textContent = texte
+      noeuds.push(morceau)
+    })
+    prepaCompteurs.replaceChildren(...noeuds)
+  }
+
+  function rendrePrepa() {
+    if (!prepaSocle || !prepa || !prepaTitre || !prepaTexte) return
+    prepaSocle.hidden = etatPanneau === 'cache'
+    if (prepaSocle.hidden) return
+    const pileVide = enAttente.length === 0
+    // Pile vide en mode préparation, ou recherche en cours : le panneau prend
+    // la place de la pile, deux feuilles blanches derrière lui. Sinon il se
+    // range sous les boutons, en fiche courte.
+    const plein = etatPanneau === 'lancement' || (modeTri() === 'preparation' && pileVide)
+    prepaSocle.dataset.taille = plein ? 'plein' : 'compact'
+    prepa.dataset.etat = etatPanneau
+    const enCours = etatPanneau === 'attente' || etatPanneau === 'suite'
+    const minutesSansNouvelle = enCours ? sansNouvelleDepuis(preparation, derniereNouvelle, Date.now()) : 0
+    prepa.dataset.trait = traitDuPanneau(etatPanneau, { sansNouvelle: minutesSansNouvelle > 0 })
+    const textes = textesDuPanneau(etatPanneau, {
+      preparation,
+      pileVide,
+      dejaTrie: triees.length > 0,
+    })
+    if (prepaTitre.textContent !== textes.titre) prepaTitre.textContent = textes.titre
+    if (prepaTexte.textContent !== textes.texte) prepaTexte.textContent = textes.texte
+    if (prepaCalme) {
+      // Une limite du jour atteinte : l'heure de reprise, connue, plutôt
+      // qu'une attente muette de plusieurs heures.
+      const reprise = enCours ? repriseAnnoncee([...elementsParLien.values()], Date.now()) : null
+      const calme = reprise !== null ? texteReprise(reprise, (t: number) => heure(t)) : texteSansNouvelle(minutesSansNouvelle)
+      prepaCalme.hidden = !calme
+      if (prepaCalme.textContent !== calme) prepaCalme.textContent = calme
+    }
+
+    if (prepaFilet) {
+      prepaFilet.hidden = !enCours || !preparation
+      if (preparation && enCours) {
+        prepaFilet.style.setProperty('--avance', String(avancement(preparation)))
+        prepaFilet.setAttribute('aria-valuemax', String(preparation.objectif))
+        prepaFilet.setAttribute('aria-valuenow', String(Math.min(preparation.pretes, preparation.objectif)))
+        prepaFilet.setAttribute('aria-valuetext', `${pluriel(preparation.pretes, 'adresse prête', 'adresses prêtes')} sur ${preparation.objectif} visées`)
+      }
+    }
+    rendreCompteurs()
+    if (prepaZone) {
+      const zone = ['attente', 'suite', 'fini'].includes(etatPanneau) ? texteZone(preparation) : ''
+      prepaZone.hidden = !zone
+      if (prepaZone.textContent !== zone) prepaZone.textContent = zone
+    }
+    if (prepaRelancer) {
+      prepaRelancer.hidden = !textes.relance
+      if (textes.relance && prepaRelancer.textContent !== textes.relance) prepaRelancer.textContent = textes.relance
+    }
+  }
+
+  // Un changement qui mérite d'être dit une fois, à part des compteurs : une
+  // pile vide qui se remplit (les premières cartes, ou de nouvelles après un
+  // tri complet), la fin de la préparation. La pile se compare avant et après
+  // (avantPile), jamais le compteur cumulatif des adresses prêtes, qui compte
+  // aussi les cartes déjà triées.
+  let pileAnnoncee = false
+  function annoncerTransition(avant: Preparation | null, avantPile: number) {
+    if (!prepaAnnonce) return
+    const annonce = annonceDeLaPile({ mode: modeTri(), avant: avantPile, apres: enAttente.length, dejaAnnonce: pileAnnoncee })
+    if (annonce) {
+      pileAnnoncee = true
+      prepaAnnonce.textContent = annonce
+      // Le focus avait été posé sur le titre du panneau quand la pile s'était
+      // vidée : il passe à la carte du dessus, que les lecteurs d'écran disent.
+      if (document.activeElement === prepaTitre) carteDuDessus()?.focus({ preventScroll: true })
+      return
+    }
+    if (preparation && avant?.statut === 'en_cours' && preparation.statut === 'terminee') {
+      prepaAnnonce.textContent = `Préparation terminée : ${compteursDePreparation(preparation).join(', ')}.`
+    }
+  }
+
+  // Les examinées sans adresse envoyable, repliées sous la pile : un nom, une
+  // ville, et le site carrières quand il est déjà connu. Aucun bouton de
+  // recherche : la préparation a conclu, et rien n'a été décompté.
+  function rendreExaminees() {
+    if (!examinees) return
+    let visible = false
+    for (const categorie of ['portail', 'sans_adresse'] as const) {
+      const { groupe, nombre, liste } = groupesExamines[categorie]
+      const lignes = lignesExaminees[categorie]
+      if (!groupe || !nombre || !liste) continue
+      groupe.hidden = lignes.length === 0
+      if (lignes.length) visible = true
+      const signature = lignes.map((ligne) => ligne.id).join(',')
+      if (liste.dataset.signature === signature) continue
+      liste.dataset.signature = signature
+      nombre.textContent = String(lignes.length)
+      liste.replaceChildren(...lignes.map((ligne) => {
+        const societe = un<any>(ligne.companies)
+        const element = document.createElement('li')
+        const nom = document.createElement('strong')
+        nom.textContent = nomAffiche(ligne, societe)
+        element.append(nom)
+        if (societe?.city) element.append(` · ${societe.city}`)
+        if (categorie === 'portail' && ligne.portail_url) {
+          const lien = document.createElement('a')
+          lien.href = ligne.portail_url
+          lien.target = '_blank'
+          lien.rel = 'noreferrer'
+          lien.textContent = 'Son site carrières'
+          element.append(' · ', lien)
+        }
+        return element
+      }))
+    }
+    examinees.hidden = !visible
+  }
+
+  // — Le suivi : une lecture toutes les 4 s, seulement tant que la
+  // préparation (ou la recherche) tourne et que l'onglet est visible. —
+  const SONDAGE_MS = 4000
+  let minuteurSondage = 0
+  let sondageEnCours = false
+
+  function doitSuivre() {
+    if (rechercheEnCoursAilleurs) return true
+    if (!schemaPreparation) return false
+    return lectureEnSuspens || demarrageAttendu() || preparation?.statut === 'en_cours'
+  }
+
+  function planifierSondage() {
+    window.clearTimeout(minuteurSondage)
+    minuteurSondage = 0
+    if (document.visibilityState !== 'visible' || !doitSuivre()) return
+    minuteurSondage = window.setTimeout(() => void sonder(), SONDAGE_MS)
+  }
+
+  async function sonder() {
+    minuteurSondage = 0
+    if (!client || sondageEnCours) return
+    sondageEnCours = true
+    try {
+      // La recherche d'entreprises tourne (lancée d'un autre onglet) : tout
+      // le dossier est à relire.
+      if (rechercheEnCoursAilleurs) {
+        await mettreAJourLaListe()
+        return
+      }
+      const lecture = await lirePreparation()
+      if (lecture.etat === 'absente_du_schema') {
+        appliquerLecture(lecture)
+        await mettreAJourLaListe()
+        return
+      }
+      if (lecture.etat === 'ok') {
+        // Des entreprises ajoutées par l'élargissement de la zone : leurs
+        // fiches ne sont pas encore chargées.
+        const nouvelles = [...lecture.elements.keys()].some((id) => !lignesParId.has(id) && !inconnuesIgnorees.has(id))
+        if (nouvelles && (await mettreAJourLaListe())) return
+      }
+      const avantPile = enAttente.length
+      const avant = appliquerLecture(lecture)
+      servirPile()
+      if (pileARefaire) rendreTri()
+      annoncerTransition(avant, avantPile)
+    } finally {
+      sondageEnCours = false
+      planifierSondage()
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (doitSuivre()) void sonder()
+      return
+    }
+    window.clearTimeout(minuteurSondage)
+    minuteurSondage = 0
+  })
+
+  prepaRelancer?.addEventListener('click', async () => {
+    if (!client || !prepaRelancer || !prepaEtat || prepaRelancer.getAttribute('aria-disabled') === 'true') return
+    prepaRelancer.setAttribute('aria-disabled', 'true')
+    prepaEtat.textContent = 'Lancement de la préparation…'
+    const { error } = await enVol(client.rpc('relancer_preparation', { _search_id: rechercheId }))
+    prepaRelancer.removeAttribute('aria-disabled')
+    if (error) {
+      prepaEtat.textContent = messageRefusPreparation(error.message, preparation) || messageErreur(error.message)
+      return
+    }
+    prepaEtat.textContent = ''
+    await charger()
+    // Le bouton vient de disparaître : le focus passe au titre du panneau,
+    // que les lecteurs d'écran annoncent.
+    prepaTitre?.focus({ preventScroll: true })
+  })
+
+  // Les gardées se rangent par ce qu'on sait de leur adresse : c'est l'adresse
+  // trouvée que l'on paie, et seules celles-là peuvent partir.
+  function groupeDe(ligne: any) {
+    if (ligne.decision !== 'kept') return 'ecartees'
+    if (['verified', 'published'].includes(un<any>(ligne.contacts)?.verification_status)) return 'trouvees'
+    if (ligne.portail_url) return 'portails'
+    if (ligne.sans_adresse_le) return 'sans'
+    return 'a_chercher'
+  }
+  const GROUPES = [
+    ['trouvees', 'Adresse trouvée'],
+    ['a_chercher', 'Adresse à chercher'],
+    ['portails', 'Recrute par son site carrières'],
+    ['sans', 'Sans adresse trouvée'],
+    ['ecartees', 'Écartées'],
+  ] as const
+
+  // Le repère d'un élément de la liste, stable d'un rendu à l'autre : sa fiche
+  // (data-lien) ou son groupe, un sélecteur qui le désigne (action, nom de
+  // champ, classe, balise) et son rang parmi ses semblables. Il couvre tout ce
+  // qui prend le focus : boutons, case « Ajouter au prochain lot », bouton
+  // d'enregistrement, liens de la fiche et du portail, titres de groupe.
+  type Repere = { lien?: string; groupe?: string; selecteur: string; rang: number }
+
+  function repereDe(actif: HTMLElement): Repere | null {
+    const fiche = actif.closest<HTMLElement>('[data-lien]')
+    const groupe = actif.closest<HTMLElement>('.groupe')
+    const portee = fiche || groupe
+    if (!portee) return null
+    const balise = actif.tagName.toLowerCase()
+    const nom = actif.getAttribute('name')
+    const classes = [...actif.classList].filter((classe) => !classe.endsWith('--recherche') && !classe.endsWith('--arrivee'))
+    const selecteur = actif.dataset.action
+      ? `[data-action="${CSS.escape(actif.dataset.action)}"]`
+      : nom
+        ? `${balise}[name="${CSS.escape(nom)}"]`
+        : classes.length
+          ? `${balise}.${classes.map((classe) => CSS.escape(classe)).join('.')}`
+          : actif.matches('button[type="submit"]')
+            ? 'button[type="submit"]'
+            : balise
+    const semblables = [...portee.querySelectorAll<HTMLElement>(selecteur)]
+    return {
+      lien: fiche?.dataset.lien,
+      groupe: fiche ? undefined : groupe?.dataset.groupe,
+      selecteur,
+      rang: Math.max(0, semblables.indexOf(actif)),
+    }
+  }
+
+  function retrouver(repere: Repere) {
+    if (!entreprises) return null
+    const portee = repere.lien
+      ? entreprises.querySelector<HTMLElement>(`[data-lien="${CSS.escape(repere.lien)}"]`)
+      : entreprises.querySelector<HTMLElement>(`.groupe[data-groupe="${CSS.escape(repere.groupe || '')}"]`)
+    if (!portee) return null
+    const visibles = [...portee.querySelectorAll<HTMLElement>(repere.selecteur)].filter((element) => !element.closest('[hidden]'))
+    return visibles[Math.min(repere.rang, visibles.length - 1)] || null
+  }
+
+  function rendreListe() {
+    if (!entreprises) return
+    // La liste est redessinée après chaque action, et une adresse peut
+    // arriver pendant que la personne travaille ailleurs. Ce qu'elle avait en
+    // main survit au rendu : la sélection du lot, les groupes dépliés et
+    // l'élément qui avait le focus, quel qu'il soit.
+    selectionConservee = new Set(selectionIds())
+    const ouverts = new Set(
+      [...entreprises.querySelectorAll<HTMLElement>('details.groupe[open]')].map((groupe) => groupe.dataset.groupe),
+    )
+    const actif = document.activeElement instanceof HTMLElement && entreprises.contains(document.activeElement)
+      ? document.activeElement
+      : null
+    const repere = actif ? repereDe(actif) : null
+    // Une adresse arrivée depuis le dernier rendu se surligne une fois ; au
+    // premier rendu, rien n'est « nouveau ».
+    const trouveesMaintenant = new Set(triees.filter((ligne) => groupeDe(ligne) === 'trouvees').map((ligne) => ligne.id))
+    arrivees = trouveesVues ? new Set([...trouveesMaintenant].filter((id) => !trouveesVues?.has(id))) : new Set()
+    trouveesVues = trouveesMaintenant
+    entreprises.replaceChildren()
+    for (const [cle, titre] of GROUPES) {
+      const lignes = triees.filter((ligne) => groupeDe(ligne) === cle).sort((a, b) => a.rank - b.rank)
+      if (!lignes.length) continue
+      // Les entreprises sans issue sont repliées : elles ne demandent rien.
+      const replie = cle === 'sans' || cle === 'ecartees'
+      const groupe = document.createElement(replie ? 'details' : 'section')
+      groupe.className = 'groupe'
+      groupe.dataset.groupe = cle
+      if (replie && ouverts.has(cle)) (groupe as HTMLDetailsElement).open = true
+      const entete = document.createElement(replie ? 'summary' : 'h3')
+      entete.className = 'groupe__titre'
+      entete.textContent = `${titre} · ${lignes.length}`
+      groupe.append(entete)
+      entreprises.append(groupe)
+      lignes.forEach((ligne) => rendreEntreprise(ligne, groupe))
+    }
+    if (repere) retrouver(repere)?.focus({ preventScroll: true })
+    const gardees = triees.filter((ligne) => ligne.decision === 'kept').length
+    if (compteur) {
+      compteur.textContent = `${gardees} gardée${gardees > 1 ? 's' : ''} · ${triees.length - gardees} écartée${triees.length - gardees > 1 ? 's' : ''}`
+    }
+    if (resultats) resultats.hidden = triees.length === 0
+    actualiserLot()
+  }
+
+  // — La pile de cartes. —
+  const mouvementReduit = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const AIDE_PREPARATION =
+    'Chaque carte a son adresse prête. Garde-la (glisse à droite) : l’adresse t’est donnée et compte dans ta formule. Écarte-la (glisse à gauche) : rien n’est décompté. Rien n’est envoyé à cette étape.'
+  const AIDE_OFFRE = 'Cette offre est publiée. Garde-la pour y postuler sur le site de l’annonce : c’est gratuit et rien n’est décompté.'
+  const AIDE_ANCIENNE = 'Glisse la carte à droite pour la garder, à gauche pour l’écarter. Rien n’est envoyé à cette étape.'
+
+  function texteCompteurTri() {
+    const restant = enAttente.length
+    if (etatPanneau === 'lancement') return 'Recherche en cours'
+    if (modeTri() !== 'preparation') {
+      const total = triTotal + offres.filter((ligne) => ligne.decision !== 'pending' || offreAMontrer(ligne.offre)).length
+      return restant ? `${restant} à trier sur ${total}` : total ? `${total} sur ${total} triées` : ''
+    }
+    if (restant) return `${pluriel(restant, 'carte prête', 'cartes prêtes')} à trier`
+    if (etatPanneau === 'attente') return 'Préparation en cours'
+    return triees.length ? 'Tout est trié' : ''
+  }
+
+  // Une carte naît une fois et reste la même d'un rendu à l'autre : un
+  // sondage qui ajoute des cartes derrière ne touche pas celle du dessus, ni
+  // le geste en cours, ni le focus.
+  // Le nom que l'entreprise se donne, sinon celui du registre ; ce qu'elle
+  // fait ; et son nom officiel en petit dès qu'il diffère.
+  function remplirIdentite(carte: HTMLElement, ligne: any, societe: any) {
+    const identite = identiteEntreprise(ligne, societe)
+    carte.querySelector('.carte__nom')!.textContent = identite.nom
+    for (const [classe, texte] of [['activite', identite.activite], ['presentation', identite.presentation], ['officiel', identite.officiel]]) {
+      const zone = carte.querySelector<HTMLElement>(`.carte__${classe}`)
+      if (!zone) continue
+      zone.textContent = texte
+      zone.hidden = !texte
+    }
+  }
+
+  function creerCarte(ligne: any) {
+    if (!carteModele) return null
+    const fragment = carteModele.content.cloneNode(true) as DocumentFragment
+    const carte = fragment.querySelector<HTMLElement>('.carte')
+    if (!carte) return null
+    const societe = un<any>(ligne.companies)
+    carte.dataset.lien = ligne.id
+    if (ligne.offre) {
+      const textes = carteOffre(ligne.offre)
+      carte.classList.add('carte--offre')
+      for (const [classe, valeur] of Object.entries(textes)) {
+        const zone = carte.querySelector<HTMLElement>(`.carte__${classe}`)
+        if (!zone) continue
+        zone.textContent = valeur
+        zone.hidden = !valeur
+      }
+      const annonce = carte.querySelector<HTMLAnchorElement>('.carte__source')!
+      annonce.href = ligne.offre.url
+      annonce.textContent = 'Lire l’annonce'
+      carte.addEventListener('animationend', () => carte.classList.remove('carte--arrivee'), { once: true })
+      brancherGlisse(carte)
+      return carte
+    }
+    carte.querySelector('.carte__rang')!.textContent = `Candidature spontanée · N° ${String(ligne.rank).padStart(2, '0')}`
+    remplirIdentite(carte, ligne, societe)
+    carte.querySelector('.carte__raison')!.textContent = ligne.relevance_reason
+    carte.querySelector('.carte__adresse')!.textContent =
+      adresseAffichee(societe)
+    // La provenance de l'adresse prête, jamais l'adresse elle-même.
+    const badge = carte.querySelector<HTMLElement>('.carte__badge')
+    if (badge) badge.textContent = modeTri() === 'preparation' ? badgeAdresse(elementsParLien.get(ligne.id)?.nature) : ''
+    const source = carte.querySelector<HTMLAnchorElement>('.carte__source')
+    if (source && societe?.source_url) source.href = societe.source_url
+    else source?.remove()
+    // L'entrée ne joue qu'une fois : la classe partie, un déplacement de la
+    // carte dans la pile ne la rejoue pas.
+    carte.addEventListener('animationend', () => carte.classList.remove('carte--arrivee'), { once: true })
+    brancherGlisse(carte)
+    return carte
+  }
+
+  function rendrePile() {
+    if (!tri || !triPile || !carteModele) return
+    const restant = enAttente.length
+    const mode = modeTri()
+    if (triCompteur) triCompteur.textContent = texteCompteurTri()
+    if (triAide) {
+      const aide = enAttente[0]?.offre ? AIDE_OFFRE : mode === 'preparation' ? AIDE_PREPARATION : AIDE_ANCIENNE
+      if (triAide.textContent !== aide) triAide.textContent = aide
+    }
+    if (triBoutons) triBoutons.hidden = restant === 0
+    if (restant === 0) {
+      triPile.replaceChildren()
+      // En préparation, ou pendant la recherche, une pile vide laisse sa
+      // place au panneau d'attente, qui dit lui-même où en est le travail.
+      triPile.hidden = mode === 'preparation' || etatPanneau === 'lancement' || triTotal === 0
+      if (triPile.hidden) return
+      const gardees = triees.filter((ligne) => ligne.decision === 'kept').length
+      const offresGardees = offres.filter((ligne) => ligne.decision === 'kept').length
+      const fin = document.createElement('p')
+      fin.className = 'tri__fin'
+      fin.textContent = gardees
+        ? `Tout est trié. Tu as gardé ${gardees} entreprise${gardees > 1 ? 's' : ''} : vérifie leurs contacts juste en dessous.`
+        : offresGardees
+          ? `Tout est trié. Tu as gardé ${pluriel(offresGardees, 'offre publiée', 'offres publiées')} : postule juste en dessous.`
+          : 'Tout est trié, et tu n’as rien gardé. Tu peux changer d’avis juste en dessous.'
+      triPile.append(fin)
+      return
+    }
+    triPile.hidden = false
+    triPile.querySelector('.tri__fin')?.remove()
+    // Trois cartes au plus : la première se manipule, les deux suivantes
+    // donnent l'épaisseur de la pile. Dans le document, la plus profonde
+    // d'abord : la carte du dessus est peinte en dernier.
+    const visibles = enAttente.slice(0, 3)
+    const ids = new Set(visibles.map((ligne) => ligne.id))
+    const existantes = new Map<string, HTMLElement>()
+    triPile.querySelectorAll<HTMLElement>('.carte').forEach((carte) => {
+      if (ids.has(carte.dataset.lien || '')) existantes.set(carte.dataset.lien || '', carte)
+      else carte.remove()
+    })
+    const ordre = [...visibles].reverse()
+    ordre.forEach((ligne, index) => {
+      const profondeur = ordre.length - 1 - index
+      let carte = existantes.get(ligne.id) || null
+      if (!carte) {
+        carte = creerCarte(ligne)
+        if (!carte) return
+        // Une carte qui arrive pendant le suivi entre en fondu ; au premier
+        // rendu, rien n'est « nouveau ».
+        if (pileDejaRendue) carte.classList.add('carte--arrivee')
+      }
+      carte.dataset.profondeur = String(profondeur)
+      if (profondeur === 0) {
+        carte.removeAttribute('aria-hidden')
+        carte.inert = false
+        carte.setAttribute('aria-label', ligne.offre
+          ? `Offre publiée : ${ligne.offre.intitule}, à trier`
+          : `${nomAffiche(ligne, un<any>(ligne.companies))}, à trier`)
+      } else {
+        carte.setAttribute('aria-hidden', 'true')
+        carte.removeAttribute('aria-label')
+        carte.inert = true
+      }
+      // Déplacer seulement ce qui n'est pas à sa place : la carte du dessus,
+      // peut-être tenue ou focalisée, ne quitte jamais le document.
+      const repere = triPile.children[index] || null
+      if (repere !== carte) triPile.insertBefore(carte, repere)
+    })
+    pileDejaRendue = true
+  }
+
+  let decisionEnCours = false
+
+  // Les boutons Garder/Écarter restent focalisables pendant une décision
+  // (aria-disabled, pas disabled) : un bouton désactivé perdrait le focus.
+  function boutonsDuTri(occupes: boolean) {
+    for (const bouton of [triGarder, triEcarter]) {
+      if (!bouton) continue
+      if (occupes) bouton.setAttribute('aria-disabled', 'true')
+      else bouton.removeAttribute('aria-disabled')
+    }
+  }
+
+  // Le geste ou le bouton : depuis 036, garder obtient aussi l'adresse.
+  function decider(decision: 'kept' | 'removed', carte?: HTMLElement) {
+    const ligne = enAttente[0]
+    if (!ligne || decisionEnCours) return
+    if (ligne.offre) void trancherOffre(ligne, decision, carte)
+    else if (decision === 'kept' && modeTri() === 'preparation') void garder(ligne, carte)
+    else void trancher(ligne, decision, carte)
+  }
+
+  async function trancher(ligne: any, decision: 'kept' | 'removed', carte?: HTMLElement) {
+    if (!client || decisionEnCours || enAttente[0] !== ligne) return
+    decisionEnCours = true
+    if (triEtat) triEtat.textContent = ''
+    // La carte part tout de suite : attendre la base à chaque geste rendrait
+    // le tri pénible. En cas de refus, elle revient en haut de la pile.
+    if (carte) await envoler(carte, decision === 'kept' ? 1 : -1)
+    retirerDeLaPile(ligne.id)
+    // Tranchée dès maintenant pour l'écran : un sondage arrivé avant la
+    // réponse ne la remet pas au fond de la pile.
+    ligne.decision = decision
+    decisionEnCours = false
+    if (pileARefaire) recalculerPile()
+    rendreTri()
+    const { error } = await enVol(client.rpc('decide_company', {
+      _search_company_id: ligne.id,
+      _decision: decision,
+    }))
+    if (error) {
+      ligne.decision = 'pending'
+      ordrePile = [ligne.id, ...ordrePile.filter((id) => id !== ligne.id)]
+      servirPile()
+      if (triEtat) triEtat.textContent = messageErreur(error.message)
+      return
+    }
+    if (!triees.some((autre) => autre.id === ligne.id)) triees.push(ligne)
+    rendreListe()
+    rendreTri()
+  }
+
+  const TEXTES_CARTE: Record<EtatRecherche, string> = {
+    recherche: 'On récupère son adresse…',
+    longue: 'Encore un instant : la réponse tarde.',
+    verification: 'Vérification auprès de son serveur de messagerie…',
+  }
+
+  // Les échecs communs à toute la page, pour le message de la pile.
+  const texteEchec = (echec: Echec) =>
+    echec.code === 'recherche_non_conclue' ? texteSansReponse(echec.raison) : messageErreur(echec.code)
+
+  // « Garder » (036) : la décision, puis discover-contact pour cette seule
+  // entreprise — adresse lue au cache commun, relue auprès du serveur de
+  // messagerie si elle n'a jamais été jugée, puis payée par
+  // enregistrer_adresse_trouvee. La carte attend, en place, la première
+  // réponse ; si le vérificateur fait patienter, elle part (les relances
+  // automatiques continuent après le délai annoncé) et la suite se lit dans
+  // la liste : le tri reprend sans attendre.
+  async function garder(ligne: any, carte?: HTMLElement) {
+    if (!client || decisionEnCours || enAttente[0] !== ligne) return
+    decisionEnCours = true
+    boutonsDuTri(true)
+    const nom = nomAffiche(ligne, un<any>(ligne.companies))
+    const attente = carte?.querySelector<HTMLElement>('.carte__attente') || null
+    const tampon = carte?.querySelector<HTMLElement>('.carte__tampon--garder')
+    const tamponOppose = carte?.querySelector<HTMLElement>('.carte__tampon--ecarter')
+    if (triEtat) triEtat.textContent = `On récupère l’adresse pour ${nom}…`
+    if (carte) {
+      // La carte revient au centre, tamponnée « Garder », le temps de la réponse.
+      carte.classList.add('carte--garde')
+      carte.setAttribute('aria-busy', 'true')
+      carte.style.transition = mouvementReduit.matches ? 'none' : 'transform var(--t-etat) var(--courbe)'
+      carte.style.transform = ''
+      if (tampon) tampon.style.opacity = '1'
+      if (tamponOppose) tamponOppose.style.opacity = '0'
+    }
+    if (attente) {
+      attente.hidden = false
+      attente.textContent = TEXTES_CARTE.recherche
+    }
+
+    const { error } = await enVol(client.rpc('decide_company', {
+      _search_company_id: ligne.id,
+      _decision: 'kept',
+    }))
+    if (error) {
+      carte?.classList.remove('carte--garde')
+      carte?.removeAttribute('aria-busy')
+      if (tampon) tampon.style.opacity = '0'
+      if (attente) {
+        attente.hidden = true
+        attente.textContent = ''
+      }
+      decisionEnCours = false
+      boutonsDuTri(false)
+      if (triEtat) triEtat.textContent = messageErreur(error.message)
+      if (pileARefaire) servirPile()
+      if (miseAJourDifferee) void mettreAJourLaListe()
+      return
+    }
+    ligne.decision = 'kept'
+    sansReponse.delete(ligne.id)
+    issuesAdresse.delete(ligne.id)
+
+    let liberer = () => {}
+    const libere = new Promise<'libere'>((suite) => {
+      liberer = () => suite('libere')
+    })
+    const travail = obtenirAdresse(ligne.id, (etape) => {
+      afficherRecherche(ligne.id, etape)
+      if (attente) attente.textContent = TEXTES_CARTE[etape]
+      if (etape === 'verification') liberer()
+    })
+    const premier = await Promise.race([travail.then(() => 'fini' as const), libere])
+
+    if (carte) await envoler(carte, 1)
+    retirerDeLaPile(ligne.id)
+    if (!triees.some((autre) => autre.id === ligne.id)) triees.push(ligne)
+    decisionEnCours = false
+    boutonsDuTri(false)
+    if (pileARefaire) recalculerPile()
+    rendreTri()
+
+    if (premier === 'libere') {
+      // La fiche de la liste porte l'attente (recherchesEnCours) : on la montre.
+      rendreListe()
+      if (triEtat) {
+        triEtat.textContent = `${nom} est gardée. Son serveur de messagerie demande un instant : on réessaie tout seul, rien n’est décompté d’ici là. Tu peux continuer le tri.`
+      }
+    }
+    const issue = await travail
+    noterIssue(ligne.id, issue)
+    if (triEtat) {
+      triEtat.textContent = messageGarde(nom, issue, texteEchec)
+      if (issue.echec?.code === 'insufficient_or_expired_credits') {
+        const lien = document.createElement('a')
+        lien.href = '/app/reglages#formule-titre'
+        lien.textContent = 'Voir les formules'
+        triEtat.append(' ', lien)
+      }
+    }
+    // La base dit la suite : contact payé, portail, ou rien. Différée si un
+    // autre geste est en cours, elle passera après lui.
+    if (!(await mettreAJourLaListe())) rendreListe()
+  }
+
+  function envoler(carte: HTMLElement, sens: 1 | -1) {
+    return new Promise<void>((fin) => {
+      if (mouvementReduit.matches) return fin()
+      carte.style.transition = 'transform var(--t-etat) var(--courbe), opacity var(--t-etat) var(--courbe)'
+      carte.style.transform = `translate(${sens * 130}%, 0) rotate(${sens * 18}deg)`
+      carte.style.opacity = '0'
+      carte.addEventListener('transitionend', () => fin(), { once: true })
+      window.setTimeout(fin, 400)
+    })
+  }
+
+  function brancherGlisse(carte: HTMLElement) {
+    const tamponGarder = carte.querySelector<HTMLElement>('.carte__tampon--garder')
+    const tamponEcarter = carte.querySelector<HTMLElement>('.carte__tampon--ecarter')
+    let depart: { x: number; y: number; t: number } | null = null
+    let dx = 0
+
+    const suivre = (x: number, y: number) => {
+      if (!depart) return
+      dx = x - depart.x
+      const dy = (y - depart.y) * 0.2
+      carte.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx * 0.05}deg)`
+      const force = Math.min(Math.abs(dx) / (carte.offsetWidth * 0.3), 1)
+      if (tamponGarder) tamponGarder.style.opacity = dx > 0 ? String(force) : '0'
+      if (tamponEcarter) tamponEcarter.style.opacity = dx < 0 ? String(force) : '0'
+    }
+
+    carte.addEventListener('pointerdown', (evenement) => {
+      // Le lien vers la fiche officielle reste un lien, pas une poignée ; une
+      // carte du fond ne se prend pas.
+      if ((evenement.target as HTMLElement).closest('a') || decisionEnCours || carte.dataset.profondeur !== '0') return
+      depart = { x: evenement.clientX, y: evenement.clientY, t: performance.now() }
+      dx = 0
+      carte.setPointerCapture(evenement.pointerId)
+      carte.style.transition = 'none'
+      carte.classList.add('carte--tenue')
+    })
+    carte.addEventListener('pointermove', (evenement) => suivre(evenement.clientX, evenement.clientY))
+    const lacher = () => {
+      if (!depart) return
+      const duree = Math.max(performance.now() - depart.t, 1)
+      const vitesse = Math.abs(dx) / duree
+      depart = null
+      carte.classList.remove('carte--tenue')
+      // Assez loin, ou un geste franc et rapide : la décision est prise —
+      // pour la carte du dessus seulement, celle qu'on tenait.
+      if ((Math.abs(dx) > carte.offsetWidth * 0.3 || (vitesse > 0.6 && Math.abs(dx) > 40)) && enAttente[0]?.id === carte.dataset.lien) {
+        decider(dx > 0 ? 'kept' : 'removed', carte)
+        return
+      }
+      carte.style.transition = 'transform var(--t-etat) var(--courbe)'
+      carte.style.transform = ''
+      if (tamponGarder) tamponGarder.style.opacity = '0'
+      if (tamponEcarter) tamponEcarter.style.opacity = '0'
+      // Des cartes ou une adresse arrivées pendant que la carte était tenue
+      // s'affichent maintenant.
+      if (pileARefaire) servirPile()
+      if (miseAJourDifferee) void mettreAJourLaListe()
+    }
+    carte.addEventListener('pointerup', lacher)
+    carte.addEventListener('pointercancel', lacher)
+  }
+
+  function carteDuDessus() {
+    return triPile?.querySelector<HTMLElement>('.carte[data-profondeur="0"]') || undefined
+  }
+
+  triGarder?.addEventListener('click', () => decider('kept', carteDuDessus()))
+  triEcarter?.addEventListener('click', () => decider('removed', carteDuDessus()))
+  // Les flèches du clavier, seulement dans la pile (ou focus nulle part), sans
+  // touche de modification, jamais pendant une saisie. « Garder » payant
+  // l'adresse en mode préparation, la flèche droite n'y amène que le focus
+  // sur le bouton : c'est la personne qui le valide (actionClavier).
+  document.addEventListener('keydown', (evenement) => {
+    if (!tri || tri.hidden || !enAttente[0]) return
+    const cible = evenement.target instanceof HTMLElement ? evenement.target : null
+    if (cible?.closest('input, textarea, select, [contenteditable]')) return
+    const actif = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const action = actionClavier({
+      cle: evenement.key,
+      alt: evenement.altKey,
+      ctrl: evenement.ctrlKey,
+      meta: evenement.metaKey,
+      shift: evenement.shiftKey,
+      focusDansLaPile: Boolean(actif && tri.contains(actif) && !prepaSocle?.contains(actif) && !examinees?.contains(actif)),
+      focusSurLaPage: !actif || actif === document.body,
+      // Garder une offre ne coûte rien : la flèche droite suffit.
+      mode: enAttente[0].offre ? 'ancien' : modeTri(),
+    })
+    if (!action) return
+    evenement.preventDefault()
+    if (action === 'garder') decider('kept', carteDuDessus())
+    else if (action === 'ecarter') decider('removed', carteDuDessus())
+    else if (triGarder && !triBoutons?.hidden) {
+      triGarder.focus()
+      if (triEtat) triEtat.textContent = 'Appuie sur Entrée pour garder cette entreprise : son adresse t’est donnée et compte dans ta formule.'
+    }
+  })
+
+  // — Mettre la liste à jour sans perdre un travail en cours. —
+  // Une adresse peut arriver plusieurs minutes après le clic (vérificateur
+  // occupé, relances automatiques). Redessiner la liste pendant qu'une écriture attend sa réponse, qu'une carte est tenue ou
+  // qu'un message est en cours de correction ferait perdre ce travail : la
+  // mise à jour attend alors la fin de l'écriture ou l'enregistrement des
+  // corrections (enVol), ou le lâcher de la carte.
+  function brouillonEnCorrection() {
+    return [...document.querySelectorAll<HTMLFormElement>('form.brouillon:not([hidden])')].find((formulaire) => {
+      const objet = formulaire.elements.namedItem('subject') as HTMLInputElement | null
+      const corps = formulaire.elements.namedItem('body') as HTMLTextAreaElement | null
+      if (!objet || !corps) return false
+      return correctionsNonEnregistrees(
+        { subject: objet.value, body: corps.value },
+        { subject: formulaire.dataset.savedSubject, body: formulaire.dataset.savedBody },
+        formulaire.dataset.enregistrement === 'oui',
+      )
+    })
+  }
+
+  // Un champ de la liste a le focus : redessiner remplacerait le champ sous le
+  // doigt (curseur déplacé, clavier refermé sur téléphone).
+  function saisieEnCours() {
+    const actif = document.activeElement
+    return Boolean(actif && entreprises?.contains(actif) && actif.matches('textarea, input:not([type="checkbox"]), select'))
+  }
+
+  async function mettreAJourLaListe() {
+    if (operationsEnVol > 0 || decisionEnCours || triPile?.querySelector('.carte--tenue') || brouillonEnCorrection() || saisieEnCours()) {
+      miseAJourDifferee = true
+      return false
+    }
+    await charger()
+    return true
+  }
+
+  // La mise à jour différée pendant une saisie passe dès que le champ est quitté.
+  entreprises?.addEventListener('focusout', () => {
+    window.setTimeout(() => {
+      if (miseAJourDifferee && !saisieEnCours()) void mettreAJourLaListe()
+    }, 0)
+  })
+
+  lancer?.addEventListener('click', async () => {
+    if (!client || !etat || !lancer || lancer.disabled) return
+    // Caché le temps de la recherche : un bouton encore visible invite à
+    // recliquer, et l'état dit déjà ce qui se passe.
+    lancer.disabled = true
+    lancer.hidden = true
+    etat.textContent = 'Recherche dans le registre des entreprises… Environ trente secondes.'
+    if (prepaEtat) prepaEtat.textContent = ''
+    // Le panneau d'attente s'ouvre dès le clic : la recherche tourne dans cet
+    // appel, la page doit rester ouverte jusqu'à la réponse.
+    lancementEnCours = true
+    rendreTri()
+    const { data, error } = await enVol(client.functions.invoke('search-companies', { body: { searchId: rechercheId } }))
+    lancementEnCours = false
+    lancer.disabled = false
+    if (error) {
+      lancer.hidden = false
+      etat.textContent = messageErreur(await codeDeFonction(error))
+      rendreTri()
+      return
+    }
+    await charger()
+    // La recherche a abouti mais sa préparation a été refusée (trois en
+    // 24 h, ou panne) : l'ancien tri prend le relais, et l'écran dit pourquoi.
+    const refus = typeof data?.preparation?.refus === 'string' ? data.preparation.refus : ''
+    if (refus && prepaEtat) prepaEtat.textContent = messageRefusPreparation(refus) || messageErreur(refus)
+  })
+
+  validerLot?.addEventListener('click', async () => {
+    if (!client || !lotEtat || !validerLot) return
+    const casesSelectionnees = [...document.querySelectorAll<HTMLInputElement>('input[name="selection"]:checked')]
+    const ids = casesSelectionnees.map((caseCochee) => caseCochee.dataset.applicationId || '').filter(Boolean)
+    if (!ids.length || ids.length > 10) return
+    const brouillonNonEnregistre = casesSelectionnees
+      .map((caseCochee) => caseCochee.closest<HTMLFormElement>('.brouillon'))
+      .find((formulaire) => {
+        if (!formulaire) return true
+        const objet = formulaire.elements.namedItem('subject') as HTMLInputElement
+        const corps = formulaire.elements.namedItem('body') as HTMLTextAreaElement
+        return correctionsNonEnregistrees(
+          { subject: objet.value, body: corps.value },
+          { subject: formulaire.dataset.savedSubject, body: formulaire.dataset.savedBody },
+          formulaire.dataset.enregistrement === 'oui',
+        )
+      })
+    if (brouillonNonEnregistre !== undefined) {
+      lotEtat.textContent = 'Enregistre d’abord les corrections des messages sélectionnés. Aucun envoi n’est programmé.'
+      brouillonNonEnregistre?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus()
+      return
+    }
+    validerLot.disabled = true
+    lotEtat.textContent = 'Vérification du lot…'
+    const { error } = await enVol(client.rpc('approve_send_batch', { _application_ids: ids }))
+    if (error) {
+      lotEtat.textContent = error.message === 'deja_ecrit' ? messageDejaEcrit(error.details) : messageErreur(error.message)
+      validerLot.disabled = false
+      return
+    }
+    // L'heure plutôt qu'un identifiant : le lot se retrouve en haut, dans la
+    // file d'envoi, avec la même règle (un message toutes les deux minutes).
+    lotEtat.textContent = messageApresValidation(ids.length)
+    await charger()
+  })
+
+  gmailConnecter?.addEventListener('click', async () => {
+    if (!client || !gmailEtat || !gmailConnecter) return
+    gmailConnecter.disabled = true
+    gmailEtat.textContent = 'Ouverture de Google…'
+    if (identifiantValide.test(rechercheId)) sessionStorage.setItem('spontaneo-recherche-id', rechercheId)
+    const { data, error } = await client.functions.invoke('gmail-oauth-start', { body: {} })
+    if (error || !data?.authorizationUrl) {
+      gmailEtat.textContent = 'La connexion Gmail n’a pas pu démarrer.'
+      gmailConnecter.disabled = false
+      return
+    }
+    window.location.assign(data.authorizationUrl)
+  })
+
+  gmailDeconnecter?.addEventListener('click', async () => {
+    if (!client || !gmailEtat || !gmailDeconnecter) return
+    gmailDeconnecter.disabled = true
+    gmailEtat.textContent = 'Déconnexion de Gmail…'
+    const { error } = await client.functions.invoke('gmail-disconnect', { body: {} })
+    if (error) {
+      const code = typeof error.context?.json === 'function'
+        ? (await error.context.json().catch(() => ({}))).error : ''
+      gmailEtat.textContent = code === 'gmail_jobs_active'
+        ? 'Des envois sont en file ou en cours. Interromps les lots, attends la fin d’un envoi déjà commencé, puis réessaie.'
+        : 'La déconnexion n’a pas abouti. Réessaie.'
+      gmailDeconnecter.disabled = false
+      return
+    }
+    window.location.reload()
+  })
+
+  reprendreRechercheApresGmail()
+  if (racine?.dataset.configured === 'true') charger()
+</script>
+
+<style>
+  /* L'écran de travail, dans le même langage que l'accueil et le
+     questionnaire : cartes arrondies sur papier, boutons ronds, police
+     d'interface, titres en Newsreader. */
+  .recherche {
+    display: grid;
+    gap: var(--e-5);
+    max-inline-size: 60rem;
+    margin-inline: auto;
+    padding: var(--e-7) var(--marge) var(--e-10);
+    font-family: var(--f-texte);
+    color: var(--editorial-ink);
+  }
+
+  .recherche__entete {
+    display: grid;
+    gap: var(--e-3);
+    margin-block-end: var(--e-3);
+  }
+
+  .recherche__entete > p:first-child,
+  .pilotage > div:first-child p,
+  .resultats > header p,
+  .lot > div:first-child p,
+  .lots-programmes > header p {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  h1 {
+    font-family: var(--f-editorial);
+    font-size: clamp(2.25rem, 8vw, 3.5rem);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+  }
+
+  .recherche__entete > p:last-child {
+    max-inline-size: 36rem;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  h2 {
+    font-family: var(--f-editorial);
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  /* — Cartes : le pilotage et le lot. — */
+  .pilotage,
+  .lot {
+    display: grid;
+    gap: var(--e-4);
+    padding: var(--e-6) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+  }
+
+  .pilotage > div:first-child,
+  .lot > div:first-child {
+    display: grid;
+    gap: var(--e-1);
+    align-content: start;
+  }
+
+  .pilotage__action,
+  .lot > div:last-child {
+    display: grid;
+    gap: var(--e-3);
+    justify-items: start;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  #etat,
+  #lot-etat,
+  #gmail-etat {
+    color: var(--editorial-ink-2);
+  }
+
+  #lot-etat:empty {
+    display: none;
+  }
+
+  .gmail {
+    display: grid;
+    gap: var(--e-3);
+    justify-items: start;
+    inline-size: 100%;
+    padding-block-start: var(--e-4);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  /* — Boutons ronds. Par défaut : contour bleu. Les actions qui engagent —
+     lancer, garder, vérifier, préparer, valider, trancher « retrouvé » — sont
+     pleines. — */
+  button,
+  .pilotage a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 44px;
+    padding: var(--e-2) var(--e-5);
+    border: 1.5px solid var(--editorial-accent);
+    border-radius: var(--rayon-bouton);
+    background: var(--editorial-paper);
+    color: var(--editorial-accent);
+    font-family: var(--f-texte);
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--t-reaction) var(--courbe),
+      color var(--t-reaction) var(--courbe);
+  }
+
+  #lancer,
+  #valider-lot,
+  #prepa-relancer,
+  .pilotage a,
+  #gmail-connecter,
+  [data-action='keep'],
+  [data-action='contact'],
+  [data-action='draft'],
+  [data-action='uncertain-found'],
+  .brouillon button[type='submit'] {
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+  }
+
+  [data-action='resume'],
+  [data-action='uncertain-missing'],
+  [data-action='remove'] {
+    border-color: color-mix(in srgb, var(--editorial-ink) 35%, transparent);
+    color: var(--editorial-ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    button:not(:disabled):hover,
+    .pilotage a:hover {
+      background: color-mix(in srgb, var(--editorial-accent) 8%, var(--editorial-paper));
+    }
+
+    #lancer:not(:disabled):hover,
+    #valider-lot:not(:disabled):hover,
+    #prepa-relancer:not([aria-disabled='true']):hover,
+    .pilotage a:hover,
+    #gmail-connecter:not(:disabled):hover,
+    [data-action='keep']:not(:disabled):hover,
+    [data-action='contact']:not(:disabled):hover,
+    [data-action='draft']:not(:disabled):hover,
+    [data-action='uncertain-found']:not(:disabled):hover,
+    .brouillon button[type='submit']:not(:disabled):hover {
+      background: color-mix(in srgb, var(--editorial-accent) 86%, var(--editorial-ink));
+    }
+  }
+
+  button:focus-visible,
+  .pilotage a:focus-visible {
+    outline: 3px solid var(--editorial-ink);
+    outline-offset: 3px;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  /* — La file d'envoi : une carte d'encre. Ses lignes sont créées par le
+     script : leurs sélecteurs passent par :global(), sans quoi la portée
+     d'Astro ne les atteignait pas — les lots s'affichaient sans aucun style. — */
+  .lots-programmes {
+    display: grid;
+    gap: var(--e-4);
+    padding: var(--e-6) var(--e-5);
+    border-radius: 1.5rem;
+    background: var(--editorial-ink);
+    color: var(--editorial-paper);
+  }
+
+  .lots-programmes > header {
+    display: grid;
+    gap: var(--e-1);
+  }
+
+  .lots-programmes > header p {
+    color: var(--editorial-mark);
+  }
+
+  #liste-lots {
+    display: grid;
+  }
+
+  /* Une ligne par lot : à gauche ce qu'il est et quand il part, à droite
+     son seul geste. Sur téléphone, le bouton passe dessous. */
+  #liste-lots :global(.lot-envoi) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding-block: var(--e-4);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-paper) 20%, transparent);
+    font-size: 1rem;
+  }
+
+  #liste-lots :global(.lot-envoi:focus-visible) {
+    outline: 2px solid var(--editorial-mark);
+    outline-offset: 4px;
+  }
+
+  #liste-lots :global(.lot-envoi__textes) {
+    display: grid;
+    flex: 1 1 18rem;
+    gap: var(--e-1);
+    min-inline-size: 0;
+  }
+
+  #liste-lots :global(.lot-envoi__titre) {
+    font-family: var(--f-mono);
+    font-size: 0.875rem;
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--editorial-paper) 72%, transparent);
+  }
+
+  #liste-lots :global(.lot-envoi__quand) {
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  #liste-lots :global(.lot-envoi__note) {
+    max-inline-size: 60ch;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--editorial-paper) 80%, transparent);
+  }
+
+  #liste-lots :global(button) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding: var(--e-2) var(--e-5);
+    border: 1.5px solid var(--editorial-paper);
+    border-radius: var(--rayon-bouton);
+    background: transparent;
+    color: var(--editorial-paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--t-reaction) var(--courbe);
+  }
+
+  /* Relancer est le geste attendu d'un lot interrompu : le marqueur. */
+  #liste-lots :global(button[data-lot-action='relancer']) {
+    border-color: var(--editorial-mark);
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+  }
+
+  #liste-lots :global(button[aria-disabled='true']) {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  /* La confirmation d'une relance, dans la colonne de texte : une question,
+     « Oui, relancer » au marqueur, « Non » en simple trait. */
+  #liste-lots :global(.lot-envoi__confirmation) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--e-2) var(--e-3);
+    margin-block-start: var(--e-2);
+  }
+
+  #liste-lots :global(.lot-envoi__question) {
+    flex: 1 1 100%;
+    font-weight: 600;
+  }
+
+  #liste-lots :global(button[data-lot-confirmer='oui']) {
+    border-color: var(--editorial-mark);
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    #liste-lots :global(button[data-lot-action='interrompre']:not([aria-disabled='true']):hover) {
+      background: color-mix(in srgb, var(--editorial-paper) 12%, transparent);
+    }
+
+    #liste-lots :global(button[data-lot-action='relancer']:not([aria-disabled='true']):hover) {
+      background: color-mix(in srgb, var(--editorial-mark) 84%, var(--editorial-paper));
+    }
+  }
+
+  #liste-lots :global(button:focus-visible) {
+    outline: 3px solid var(--editorial-mark);
+    outline-offset: 3px;
+  }
+
+  .lots-programmes__etat {
+    line-height: 1.5;
+  }
+
+  /* Vide, la région reste dans l'arbre d'accessibilité (sinon son premier
+     message pourrait ne pas être annoncé) mais ne creuse pas d'écart. */
+  .lots-programmes__etat:empty {
+    margin-block-start: calc(-1 * var(--e-4));
+  }
+
+  /* — Les résultats : une carte par entreprise. — */
+  .resultats {
+    display: grid;
+    gap: var(--e-4);
+    margin-block-start: var(--e-3);
+  }
+
+  .resultats > header {
+    display: grid;
+    gap: var(--e-1);
+  }
+
+  /* — Une recherche d'adresse en cours : sous la ligne d'état, un trait de
+     marqueur passe et repasse, comme une ligne qu'on relit au surligneur.
+     Translation d'un aplat dans une fenêtre qui le coupe, rien d'autre ; lent
+     (six fois la durée d'entrée), il dit que le travail avance sans réclamer
+     l'œil. Mouvement réduit : le trait reste plein et immobile, l'attente se
+     lit dans le texte. — */
+  .entreprise__etat--recherche {
+    position: relative;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    isolation: isolate;
+    overflow: clip;
+  }
+
+  .entreprise__etat--recherche::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0.12em;
+    z-index: -1;
+    block-size: 0.38em;
+    background: var(--editorial-mark);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Longhands seulement : le minificateur replie mal le raccourci
+       « animation » (mémoire du projet). */
+    .entreprise__etat--recherche::after {
+      animation-name: marqueur-relire;
+      animation-duration: calc(var(--t-entree) * 6);
+      animation-timing-function: var(--courbe);
+      animation-iteration-count: infinite;
+      animation-fill-mode: both;
+    }
+
+    /* Une adresse qui arrive surligne sa fiche une fois, puis s'efface. */
+    .entreprise--arrivee {
+      animation-name: entreprise-arrivee;
+      animation-duration: calc(var(--t-entree) * 4);
+      animation-timing-function: var(--courbe);
+      animation-fill-mode: both;
+    }
+  }
+
+  /* Le trait entre par la gauche (il se trace), reste, puis sort par la
+     droite (il s'efface dans le sens de la lecture), et la ligne se repose
+     un instant avant la relecture suivante. */
+  @keyframes marqueur-relire {
+    0% {
+      transform: translateX(-101%);
+    }
+    35%,
+    55% {
+      transform: translateX(0);
+    }
+    90%,
+    100% {
+      transform: translateX(101%);
+    }
+  }
+
+  @keyframes entreprise-arrivee {
+    0%,
+    20% {
+      background-color: color-mix(in srgb, var(--editorial-mark) 45%, var(--editorial-paper));
+    }
+    100% {
+      background-color: var(--editorial-paper);
+    }
+  }
+
+  #entreprises {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  /* Les groupes naissent en JavaScript : hors de la portée du composant. */
+  #entreprises :global(.groupe) {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  #entreprises :global(.groupe + .groupe) {
+    margin-block-start: var(--e-5);
+  }
+
+  #entreprises :global(.groupe__titre) {
+    font-family: var(--f-texte);
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  #entreprises :global(summary.groupe__titre) {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    cursor: pointer;
+  }
+
+  .entreprise {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--e-4);
+    padding: var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.25rem;
+    background: var(--editorial-paper);
+  }
+
+  .entreprise__rang {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--editorial-accent) 10%, var(--editorial-paper));
+    color: var(--editorial-accent);
+    font-size: 1rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .entreprise__corps {
+    display: grid;
+    gap: var(--e-3);
+    min-inline-size: 0;
+  }
+
+  .entreprise__corps > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--e-2) var(--e-3);
+  }
+
+  .entreprise h3 {
+    font-family: var(--f-editorial);
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .entreprise__adresse,
+  .entreprise__raison,
+  .entreprise__etat {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .entreprise__adresse,
+  .entreprise__etat {
+    color: var(--editorial-ink-2);
+  }
+
+  .entreprise__raison {
+    max-inline-size: var(--lisible);
+  }
+
+  .entreprise__etat:empty {
+    display: none;
+  }
+
+  /* La décision, en étiquette ronde. */
+  .entreprise__decision {
+    padding: var(--e-1) var(--e-3);
+    border-radius: var(--rayon-bouton);
+    background: color-mix(in srgb, var(--editorial-ink) 8%, var(--editorial-paper));
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .entreprise__source {
+    justify-self: start;
+    color: var(--editorial-accent);
+    font-size: 1rem;
+    font-weight: 600;
+    text-underline-offset: 0.2em;
+  }
+
+  .entreprise__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+  }
+
+  /* — Un envoi incertain : une note en marge, bordée de bleu. — */
+  .incertain {
+    display: grid;
+    gap: var(--e-3);
+    justify-items: start;
+    max-inline-size: var(--lisible);
+    padding: var(--e-4) var(--e-4) var(--e-4) var(--e-5);
+    border-inline-start: 3px solid var(--editorial-accent);
+    border-radius: 0 1rem 1rem 0;
+    background: color-mix(in srgb, var(--editorial-accent) 5%, var(--editorial-paper));
+  }
+
+  .incertain__titre {
+    font-family: var(--f-editorial);
+    font-size: 1.1875rem;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+
+  .incertain__aide,
+  .incertain__suite {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .incertain__suite:empty {
+    display: none;
+  }
+
+  .incertain__choix {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+  }
+
+  /* Surligné au marqueur : encre sur marqueur, couple mesuré. */
+  .entreprise__alerte {
+    justify-self: start;
+    max-inline-size: var(--lisible);
+    padding: var(--e-2) var(--e-3);
+    border-radius: 0.75rem;
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  /* — Le brouillon. — */
+  .brouillon {
+    display: grid;
+    gap: var(--e-4);
+    padding-block-start: var(--e-4);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+  }
+
+  .brouillon > label {
+    display: grid;
+    gap: var(--e-2);
+    max-inline-size: var(--lisible);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .brouillon input:not([type='checkbox']),
+  .brouillon textarea {
+    inline-size: 100%;
+    padding: var(--e-3) var(--e-4);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 28%, transparent);
+    border-radius: 0.75rem;
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    font: inherit;
+    font-weight: 400;
+  }
+
+  .brouillon input:not([type='checkbox']):focus-visible,
+  .brouillon textarea:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 1px;
+    border-color: var(--editorial-accent);
+  }
+
+  .brouillon textarea {
+    resize: vertical;
+    line-height: 1.55;
+  }
+
+  .brouillon > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--e-3);
+  }
+
+  .brouillon__selection {
+    display: flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-block-size: 44px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .brouillon__selection input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    accent-color: var(--editorial-accent);
+  }
+
+  .brouillon__etat {
+    max-inline-size: var(--lisible);
+    color: var(--editorial-ink-2);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .brouillon__etat:empty {
+    display: none;
+  }
+
+  /* — Le lot. — */
+  #selection-compteur {
+    font-family: var(--f-editorial);
+    font-size: 1.5rem;
+  }
+
+  /* — Le tri, carte par carte. — */
+  .tri {
+    display: grid;
+    gap: var(--e-4);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .tri__entete {
+    display: grid;
+    gap: var(--e-2);
+  }
+
+  #tri-compteur {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tri h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.75rem, 6vw, 2.25rem);
+    font-weight: 650;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .tri__aide {
+    max-inline-size: 26rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Les cartes s'empilent dans une seule case : la hauteur de la pile ne
+     change jamais, quelle que soit la carte du dessus. */
+  .tri__pile {
+    display: grid;
+    inline-size: 100%;
+    max-inline-size: 26rem;
+    margin-block-start: var(--e-2);
+  }
+
+  .tri__pile:has(.carte) {
+    min-block-size: 22rem;
+  }
+
+  .carte {
+    grid-area: 1 / 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-3);
+    padding: var(--e-6) var(--e-5) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+    text-align: start;
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+    touch-action: pan-y;
+    user-select: none;
+    cursor: grab;
+  }
+
+  .carte:focus {
+    outline: none;
+  }
+
+  .carte--tenue {
+    cursor: grabbing;
+  }
+
+  /* Les deux cartes suivantes dépassent à peine, en retrait. */
+  .carte[data-profondeur='1'] {
+    transform: translateY(10px) scale(0.96);
+    opacity: 0.85;
+  }
+
+  .carte[data-profondeur='2'] {
+    transform: translateY(20px) scale(0.92);
+    opacity: 0.6;
+  }
+
+  .carte[data-profondeur='1'],
+  .carte[data-profondeur='2'] {
+    cursor: default;
+  }
+
+  .offres,
+  .annonces {
+    display: grid;
+    gap: var(--e-4);
+  }
+
+  .annonces__groupes {
+    display: grid;
+  }
+
+  /* Écrits par le script : hors de la portée des styles de la page. */
+  .annonces__groupes :global(.annonces__groupe) {
+    display: grid;
+    gap: var(--e-3);
+    padding-block: var(--e-4);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .annonces__groupes :global(h3) {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .annonces__groupes :global(ul) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .annonces h2,
+  .offres h2 {
+    font-family: var(--f-editorial);
+    font-size: clamp(1.5rem, 5vw, 2rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .offres header p,
+  .annonces header p,
+  .annonces__note,
+  .offre__lieu,
+  .offres__etat {
+    color: var(--editorial-ink-2);
+  }
+
+  .offres__etat:empty {
+    display: none;
+  }
+
+  .offres__liste {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .offre {
+    display: grid;
+    gap: var(--e-3);
+    padding-block: var(--e-4);
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .offre__titre {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .offre__postulee {
+    inline-size: fit-content;
+    padding: var(--e-1) var(--e-2);
+    background: color-mix(in srgb, var(--editorial-mark) 55%, var(--editorial-paper));
+  }
+
+  .offre__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--e-3);
+  }
+
+  .offre__retirer {
+    min-block-size: 44px;
+    padding-inline: var(--e-2);
+    border: 0;
+    background: none;
+    color: var(--editorial-ink);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .carte__rang {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--editorial-accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .carte__nom {
+    font-family: var(--f-editorial);
+    font-size: 1.75rem;
+    font-weight: 650;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  /* Un intitulé d'annonce est souvent long : plus petit qu'un nom, et
+     l'extrait s'arrête à trois lignes, l'annonce entière est à un clic. */
+  .carte--offre .carte__nom {
+    font-size: 1.4375rem;
+    line-height: 1.15;
+  }
+
+  .carte--offre .carte__presentation {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .carte--offre .carte__presentation[hidden] {
+    display: none;
+  }
+
+  .carte__activite {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .carte__presentation {
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+
+  .carte__officiel {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--editorial-ink-2);
+  }
+
+  .carte__raison {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  .carte__adresse {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .carte__source {
+    margin-block-start: auto;
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-underline-offset: 0.2em;
+  }
+
+  .carte__source:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 3px;
+    border-radius: 0.25rem;
+  }
+
+  /* Les tampons n'apparaissent qu'au glissé, selon le sens et la distance. */
+  .carte__tampon {
+    position: absolute;
+    inset-block-start: var(--e-4);
+    padding: var(--e-1) var(--e-3);
+    border: 3px solid var(--editorial-ink);
+    border-radius: 0.5rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .carte__tampon--garder {
+    inset-inline-start: var(--e-4);
+    background: var(--editorial-mark);
+    color: var(--editorial-ink);
+    transform: rotate(-10deg);
+  }
+
+  .carte__tampon--ecarter {
+    inset-inline-end: var(--e-4);
+    background: var(--editorial-paper);
+    color: var(--editorial-ink);
+    transform: rotate(10deg);
+  }
+
+  .tri__boutons {
+    display: flex;
+    justify-content: center;
+    gap: var(--e-7);
+    margin-block-start: var(--e-3);
+  }
+
+  .tri__bouton {
+    display: grid;
+    justify-items: center;
+    gap: var(--e-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--editorial-ink);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tri__bouton svg {
+    box-sizing: content-box;
+    inline-size: 26px;
+    max-inline-size: none;
+    padding: 19px;
+    border-radius: 50%;
+    transition:
+      transform var(--t-reaction) var(--courbe),
+      background-color var(--t-reaction) var(--courbe);
+  }
+
+  .tri__bouton--ecarter svg {
+    border: 2px solid var(--editorial-ink);
+    background: var(--editorial-paper);
+  }
+
+  .tri__bouton--garder svg {
+    border: 2px solid var(--editorial-accent);
+    background: var(--editorial-accent);
+    color: var(--editorial-paper);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .tri__bouton:hover svg {
+      transform: scale(1.06);
+    }
+  }
+
+  .tri__bouton:active svg {
+    transform: scale(0.95);
+  }
+
+  .tri__bouton:focus-visible {
+    outline: none;
+  }
+
+  .tri__bouton:focus-visible svg {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 3px;
+  }
+
+  .tri__etat {
+    font-size: 1rem;
+    color: var(--editorial-ink-2);
+  }
+
+  .tri__etat:empty {
+    display: none;
+  }
+
+  .tri__pile :global(.tri__fin) {
+    grid-area: 1 / 1;
+    align-self: center;
+    padding: var(--e-6) var(--e-5);
+    border: 2px dashed color-mix(in srgb, var(--editorial-ink) 24%, transparent);
+    border-radius: 1.5rem;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  /* Garder/Écarter pendant une décision : focalisables (aria-disabled), mais
+     visiblement en pause. */
+  .tri__bouton[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  /* — Ce que la carte dit de son adresse : la provenance, tapée à la
+     machine sur une bande de marqueur. Jamais l'adresse elle-même. — */
+  .carte__badge {
+    align-self: flex-start;
+    max-inline-size: 100%;
+    padding: var(--e-1) var(--e-2);
+    border-radius: var(--rayon);
+    background: color-mix(in srgb, var(--editorial-mark) 55%, var(--editorial-paper));
+    color: var(--editorial-ink);
+    font-family: var(--f-mono);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .carte__badge:empty {
+    display: none;
+  }
+
+  /* « Garder » attend l'adresse : la carte reste en place, tamponnée, et sa
+     dernière ligne porte le même trait de marqueur que les recherches de la
+     liste. */
+  .carte--garde {
+    cursor: progress;
+  }
+
+  .carte__attente {
+    position: relative;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    isolation: isolate;
+    overflow: clip;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .carte__attente::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0.12em;
+    z-index: -1;
+    block-size: 0.38em;
+    background: var(--editorial-mark);
+  }
+
+  /* — La préparation : une fiche posée à la place de la pile tant qu'aucune
+     carte n'est prête, deux feuilles blanches dessous (la pile à venir) ;
+     rangée sous les boutons, en fiche courte, dès qu'il y a des cartes. — */
+  .prepa-socle {
+    display: grid;
+    inline-size: 100%;
+    max-inline-size: 26rem;
+  }
+
+  .prepa-socle[data-taille='plein'] {
+    min-block-size: 22rem;
+    margin-block: var(--e-2) var(--e-4);
+  }
+
+  .prepa-socle__feuille {
+    grid-area: 1 / 1;
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+  }
+
+  .prepa-socle__feuille--1 {
+    transform: translateY(10px) scale(0.96);
+    opacity: 0.85;
+  }
+
+  .prepa-socle__feuille--2 {
+    transform: translateY(20px) scale(0.92);
+    opacity: 0.6;
+  }
+
+  .prepa-socle[data-taille='compact'] .prepa-socle__feuille {
+    display: none;
+  }
+
+  /* position: relative la peint après les feuilles, transformées. */
+  .prepa {
+    grid-area: 1 / 1;
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: var(--e-3);
+    padding: var(--e-6) var(--e-5);
+    border: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+    border-radius: 1.5rem;
+    background: var(--editorial-paper);
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+    text-align: start;
+    container-type: inline-size;
+  }
+
+  .prepa-socle[data-taille='compact'] .prepa {
+    align-content: start;
+    gap: var(--e-2);
+    padding: var(--e-4) var(--e-5);
+    border-radius: 1.25rem;
+    box-shadow: none;
+  }
+
+  .prepa__surtitre {
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--editorial-ink-2);
+  }
+
+  /* Le titre et son trait partagent une case : le trait se glisse derrière
+     la dernière ligne, l'isolement le garde au-dessus du papier. Les titres
+     qui portent un trait tiennent en une ligne à 320 px (textes courts,
+     taille réglée sur la largeur de la fiche). */
+  .prepa__tete {
+    display: grid;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    isolation: isolate;
+    font-family: var(--f-editorial);
+    font-size: max(1.25rem, min(1.75rem, 7cqi));
+  }
+
+  .prepa-socle[data-taille='compact'] .prepa__tete {
+    font-size: 1.25rem;
+  }
+
+  .prepa__titre {
+    grid-area: 1 / 1;
+    font-size: 1em;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .prepa__titre:focus {
+    outline: none;
+  }
+
+  .prepa__titre:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 4px;
+  }
+
+  .prepa__trait {
+    grid-area: 1 / 1;
+    z-index: -1;
+    align-self: end;
+    block-size: 0.38em;
+    margin-block-end: 0.08em;
+    margin-inline: -0.12em;
+    overflow: hidden;
+  }
+
+  .prepa__trait::before {
+    content: '';
+    display: block;
+    block-size: 100%;
+    background: var(--editorial-mark);
+  }
+
+  .prepa[data-trait='aucun'] .prepa__trait {
+    display: none;
+  }
+
+  .prepa__texte,
+  .prepa__calme,
+  .prepa__zone,
+  .prepa__etat {
+    max-inline-size: var(--lisible);
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .prepa__texte:empty,
+  .prepa__etat:empty {
+    display: none;
+  }
+
+  /* L'élargissement, noté en marge. */
+  .prepa__zone {
+    padding-inline-start: var(--e-3);
+    border-inline-start: 3px solid var(--editorial-mark);
+    color: var(--editorial-ink);
+  }
+
+  /* L'avancée : un filet d'encre que le bleu remplit, adresse après adresse.
+     Proportion réelle (prêtes / objectif), jamais simulée. */
+  .prepa__filet {
+    justify-self: stretch;
+    block-size: var(--e-1);
+    background: color-mix(in srgb, var(--editorial-ink) 10%, transparent);
+    overflow: hidden;
+  }
+
+  .prepa__avance {
+    display: block;
+    block-size: 100%;
+    background: var(--editorial-accent);
+    transform-origin: 0 50%;
+    transform: scaleX(var(--avance, 0));
+  }
+
+  .prepa__compteurs {
+    font-family: var(--f-mono);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    color: var(--editorial-ink);
+  }
+
+  /* Les morceaux naissent en JavaScript : hors de la portée du composant. Un
+     nombre ne se sépare jamais de son mot ; les points médians, eux, cassent. */
+  .prepa__compteurs :global(.prepa__nombre) {
+    position: relative;
+    isolation: isolate;
+    white-space: nowrap;
+  }
+
+  .prepa__compteurs :global(.prepa__sep) {
+    color: var(--editorial-ink-2);
+  }
+
+  /* Un nombre qui monte reçoit un aplat de marqueur qui s'efface : opacité
+     seule, sous le texte. */
+  .prepa__compteurs :global(.prepa__nombre--neuf)::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: -0.12em;
+    z-index: -1;
+    border-radius: var(--rayon);
+    background: var(--editorial-mark);
+    opacity: 0;
+  }
+
+  .prepa__relancer {
+    margin-block-start: var(--e-2);
+  }
+
+  .prepa__relancer[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  /* — Les examinées sans adresse : repliées sous la pile, sans bouton. — */
+  .examinees {
+    display: grid;
+    inline-size: 100%;
+    max-inline-size: 26rem;
+    margin-block-start: var(--e-2);
+    text-align: start;
+  }
+
+  .examinees__groupe {
+    border-block-start: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .examinees__groupe:last-of-type {
+    border-block-end: var(--trait) solid color-mix(in srgb, var(--editorial-ink) 14%, transparent);
+  }
+
+  .examinees__groupe > summary {
+    padding-block: var(--e-3);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .examinees__groupe > summary:focus-visible {
+    outline: 3px solid var(--editorial-accent);
+    outline-offset: 2px;
+  }
+
+  .examinees__nombre {
+    margin-inline-start: var(--e-2);
+    font-family: var(--f-mono);
+    font-weight: 500;
+    color: var(--editorial-ink-2);
+  }
+
+  .examinees__aide {
+    padding-block-end: var(--e-2);
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+  }
+
+  .examinees__liste {
+    display: grid;
+    gap: var(--e-1);
+    margin: 0;
+    padding: 0 0 var(--e-3);
+    list-style: none;
+  }
+
+  .examinees__liste :global(li) {
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--editorial-ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .examinees__liste :global(strong) {
+    font-weight: 600;
+    color: var(--editorial-ink);
+  }
+
+  .examinees__liste :global(a) {
+    color: var(--editorial-accent);
+    font-weight: 600;
+    text-underline-offset: 0.2em;
+  }
+
+  /* — Le mouvement de la préparation. Transform et opacité seulement,
+     longhands seulement (le minificateur replie mal le raccourci
+     « animation », mémoire du projet). Mouvement réduit : rien ne bouge, le
+     trait reste posé, l'état se lit dans le texte. — */
+  @media (prefers-reduced-motion: no-preference) {
+    /* Le trait passe et repasse sous le titre tant que le travail avance :
+       six fois la durée d'entrée, un passage lent qui ne réclame pas l'œil. */
+    .prepa[data-trait='anime'] .prepa__trait::before,
+    .carte__attente::after {
+      animation-name: marqueur-relire;
+      animation-duration: calc(var(--t-entree) * 6);
+      animation-timing-function: var(--courbe);
+      animation-iteration-count: infinite;
+      animation-fill-mode: both;
+    }
+
+    .prepa__avance {
+      transition: transform var(--t-entree) var(--courbe);
+    }
+
+    .prepa__compteurs :global(.prepa__nombre--neuf)::before {
+      animation-name: prepa-neuf;
+      animation-duration: calc(var(--t-entree) * 3);
+      animation-timing-function: var(--courbe);
+      animation-fill-mode: both;
+    }
+
+    /* Une carte prête qui arrive derrière les autres entre en fondu, un peu
+       plus bas : « translate » se compose avec la profondeur (transform)
+       sans la remplacer. */
+    .carte--arrivee {
+      animation-name: carte-arrivee;
+      animation-duration: var(--t-entree);
+      animation-timing-function: var(--courbe);
+      animation-fill-mode: backwards;
+    }
+  }
+
+  @keyframes prepa-neuf {
+    0%,
+    25% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes carte-arrivee {
+    from {
+      opacity: 0;
+      translate: 0 var(--e-3);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tri__bouton svg {
+      transition: none;
+    }
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  @media (min-width: 48rem) {
+    .pilotage,
+    .lot {
+      grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+      column-gap: var(--e-7);
+      padding: var(--e-6);
+    }
+  }
+</style>

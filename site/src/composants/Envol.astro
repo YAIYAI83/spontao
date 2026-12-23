@@ -1,0 +1,169 @@
+---
+// L'envol. Une pile posée sur la piste, et trois lettres déjà parties le long de
+// l'axe du liseré.
+//
+// Le départ a lieu UNE FOIS, au chargement, sans que le visiteur touche à rien.
+// C'est la promesse jouée au lieu d'être commentée : il serait absurde que le
+// seul mouvement d'une page qui promet « tes candidatures partent toutes
+// seules » fasse du visiteur le moteur de l'envoi.
+//
+// TOUTE la géométrie est en unités de dessin, celles d'`EnveloppeTrace` : une
+// enveloppe fait 168 unités de large. Une seule variable, `--u`, dit combien de
+// pixels vaut une unité — 0,69 en mobile, 1 au bureau, où l'enveloppe de tête
+// retrouve donc sa taille native. Rien d'autre n'est à reprendre pour changer
+// d'échelle, et l'aplomb entre la pile, les lettres et la bande reste vrai.
+//
+// L'origine du repère (x = 0) est le POINT DE VIRAGE de la piste : la pile est
+// donc à gauche de zéro, elle sort de dessous le bouton qui la recouvre, et les
+// lettres s'en échappent vers le coin libre, dans l'axe de la montée. La piste
+// est la rampe de décollage, pas un décor posé à côté.
+import EnveloppeTrace from './EnveloppeTrace.astro'
+
+interface Props {
+  class?: string
+}
+const { class: classe = '' } = Astro.props
+
+// Le repère, en unités de dessin.
+const LARG = 520
+const HAUT = 380
+// Ligne de pose : le bas de la pile touche le bas du repère.
+const SOL = HAUT - 112
+
+// La pile. Décalages non constants, et une face de dos — une pile réelle n'est
+// jamais toute rangée dans le même sens.
+const PILE = [
+  { x: -186, y: SOL + 6, rot: -2, face: 'dos' as const, cachet: false },
+  { x: -179, y: SOL - 7, rot: 3.5, face: 'face' as const, cachet: false },
+  { x: -190, y: SOL - 17, rot: -6, face: 'face' as const, cachet: true },
+]
+
+// Le point de départ des lettres : le sommet de la pile, au ras du virage.
+const DEPART = [-40, SOL - 17]
+
+// Les trois lettres en vol. Aucune suite arithmétique : échelles, rotations et
+// intervalles sont tous irréguliers, et la dernière sort du cadre. L'œil ne peut
+// pas trouver le pas.
+const AXE = 0.7071
+const VOL = [
+  { d: 38, ech: 0.86, rot: -7, trait: 'var(--encre)' },
+  { d: 107, ech: 0.58, rot: -15, trait: 'var(--encre-2)' },
+  { d: 203, ech: 0.31, rot: -17, trait: 'var(--bord)' },
+]
+---
+
+<svg
+  class:list={['envol', classe]}
+  style={`--larg:${LARG}; --haut:${HAUT}; --pose:${SOL + 112}`}
+  viewBox={`0 0 ${LARG} ${HAUT}`}
+  aria-hidden="true"
+  focusable="false"
+>
+  {/* Les lettres en vol d'abord, de la plus lointaine à la plus proche : le
+      papier de la pile est opaque, donc il les occulte réellement. C'est le seul
+      indice de profondeur qui ne coûte rien et ne triche pas. */}
+  <g class="envol__vol" style={`--vx:${DEPART[0]}; --vy:${DEPART[1]}`}>
+    {
+      [...VOL].reverse().map((v, i) => (
+        <g
+          class="envol__lettre"
+          style={[
+            `--tx:${(v.d * AXE).toFixed(2)}`,
+            `--ty:${(-v.d * AXE).toFixed(2)}`,
+            `--ech:${v.ech}`,
+            `--rot:${v.rot}deg`,
+            `--env-trait:${v.trait}`,
+            `--n:${VOL.length - i}`,
+          ].join('; ')}
+        >
+          <EnveloppeTrace cachet={true} />
+        </g>
+      ))
+    }
+  </g>
+
+  <g class="envol__pile">
+    {
+      PILE.map((p) => (
+        <g class="envol__posee" style={`--px:${p.x}; --py:${p.y}; --rot:${p.rot}deg`}>
+          <EnveloppeTrace face={p.face} cachet={p.cachet} timbre={p.face === 'face'} />
+        </g>
+      ))
+    }
+  </g>
+</svg>
+
+<style>
+  /* Une unité de dessin vaut --u pixels, et 0,69 est la valeur mobile. Elle est
+     écrite comme REPLI de var() plutôt que déclarée sur .envol : une règle à
+     portée de composant n'atteint pas de façon fiable l'élément racine quand une
+     classe lui est passée depuis l'extérieur, et la page doit pouvoir régler
+     cette échelle. Mesuré : déclarée sur .envol, la variable ressortait vide. */
+  .envol {
+    display: block;
+    inline-size: calc(var(--larg) * var(--u, 0.69) * 1px);
+    block-size: calc(var(--haut) * var(--u, 0.69) * 1px);
+    /* La pile et la dernière lettre sortent du repère : c'est la section qui
+       découpe, pas ce cadre. */
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  /* L'épaisseur de trait est pré-divisée par l'échelle du dessin ET par celle de
+     l'instance : sans cela la gradation s'écrase sous le pixel et disparaît à
+     DPR 1. On n'emploie PAS vector-effect="non-scaling-stroke", qui prive Blink
+     de la composition GPU et force un re-tracé à chaque image. */
+  .envol__posee {
+    --env-ep: calc(1 / var(--u, 0.69));
+    transform-origin: 0 0;
+    translate: calc(var(--px) * 1px) calc(var(--py) * 1px);
+    rotate: var(--rot);
+  }
+
+  .envol__lettre {
+    --env-ep: calc(1 / var(--u, 0.69) / var(--ech));
+    transform-origin: 0 0;
+    translate: calc(var(--tx) * 1px) calc(var(--ty) * 1px);
+    rotate: var(--rot);
+    scale: var(--ech);
+  }
+
+  /* Une seule direction de fuite pour tout l'envol : une projection parallèle
+     oblique, et rien d'autre. */
+  .envol__vol {
+    transform-origin: 0 0;
+    translate: calc(var(--vx) * 1px) calc(var(--vy) * 1px);
+    transform: skewX(-6deg);
+  }
+
+  /* LE DÉPART, au chargement, une fois. Chaque lettre quitte le sommet de la
+     pile et rejoint sa place le long de l'axe, en s'éloignant — donc en
+     rapetissant. Aucune opacité touchée : les lettres ne se matérialisent pas,
+     elles partent.
+     L'état de repos EST l'état final : les keyframes ne déclarent qu'un `from`,
+     l'arrivée reste la règle normale, et sans CSS d'animation la page est
+     entière, avec ses lettres déjà parties. */
+  @media (prefers-reduced-motion: no-preference) {
+    .envol__lettre {
+      animation: envoyer var(--t-entree) var(--courbe) backwards;
+      animation-delay: calc(var(--n) * var(--cascade));
+    }
+
+    .envol__pile {
+      animation: approcher var(--t-entree) var(--courbe) backwards;
+    }
+
+    @keyframes envoyer {
+      from {
+        translate: 0 0;
+        scale: 1;
+      }
+    }
+
+    @keyframes approcher {
+      from {
+        translate: -24px 0;
+      }
+    }
+  }
+</style>

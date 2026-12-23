@@ -1,0 +1,90 @@
+---
+// Planche de contrôle des primitives dessinées. Page de travail, pas une page
+// du site : elle sert à vérifier qu'un motif, un masque ou un arc de texte se
+// rend bien, sans avoir à chercher la pièce au milieu d'une composition.
+import Base from '../layouts/Base.astro'
+import Lisere from '../composants/Lisere.astro'
+import Timbre from '../composants/Timbre.astro'
+import Tampon from '../composants/Tampon.astro'
+import Enveloppe from '../composants/Enveloppe.astro'
+import Logo from '../composants/Logo.astro'
+import Bouton from '../composants/Bouton.astro'
+---
+
+<Base titre="Planche de contrôle — Spontao" description="Page de travail interne.">
+  <main id="contenu" class="planche" tabindex="-1">
+    <h1>Planche de contrôle</h1>
+
+    <section>
+      <p class="etiquette">Liseré par avion — 8 px, 12 px</p>
+      <Lisere hauteur={8} />
+      <div style="height: 1rem"></div>
+      <Lisere hauteur={12} />
+    </section>
+
+    <section>
+      <p class="etiquette">Logo</p>
+      <Logo />
+    </section>
+
+    <section>
+      <p class="etiquette">Timbre — dentelure en masque SVG</p>
+      <div class="rangee">
+        <Timbre taille={22} />
+        <Timbre />
+        <Timbre taille={64} valeur="100 g" rotation={-4} />
+      </div>
+    </section>
+
+    <section>
+      <p class="etiquette">Tampon d'oblitération — texte sur arc</p>
+      <div class="rangee">
+        <Tampon taille={76} mention="Par avion" />
+        <Tampon taille={88} rotation={6} mention="Par avion" />
+      </div>
+    </section>
+
+    <section>
+      <p class="etiquette">Enveloppe — face, avec cachet, dos</p>
+      <div class="rangee">
+        <Enveloppe largeur={240} />
+        <Enveloppe largeur={240} cachet={true} rotation={-3} />
+        <Enveloppe largeur={240} face="dos" rotation={2} />
+      </div>
+    </section>
+
+    <section>
+      <p class="etiquette">Bouton</p>
+      <div class="rangee">
+        <Bouton href="/contact" acte="Écrire à Spontao" />
+        <Bouton href="#fonctionnement" acte="Voir le parcours" taille="normal" />
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .planche {
+    padding: var(--e-6) var(--marge) var(--e-10);
+    display: grid;
+    gap: var(--e-7);
+  }
+
+  .planche h1 {
+    font-size: var(--fs-titre-2);
+  }
+
+  .planche section {
+    display: grid;
+    gap: var(--e-3);
+    padding-top: var(--e-4);
+    border-top: var(--trait) solid var(--filet);
+  }
+
+  .rangee {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--e-5);
+  }
+</style>

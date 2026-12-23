@@ -1,0 +1,112 @@
+---
+// L'appel à l'action. Le libellé du brief — « Essayer gratuitement — 10
+// entreprises offertes » — fait 45 caractères : sur un écran de 375 px il passe
+// forcément sur deux lignes. Plutôt que de le laisser se couper n'importe où, la
+// césure est décidée ici : l'acte sur la première ligne, l'offre sur la seconde
+// en écriture machine. Le tiret cadratin réapparaît sur les écrans larges, où
+// tout tient sur une ligne.
+interface Props {
+  href: string
+  acte: string
+  offre?: string
+  taille?: 'grand' | 'normal'
+  class?: string
+  id?: string
+  /** Marque ce lien comme menant a l'inscription : Utm.astro y recopie alors les
+   *  parametres de campagne, et l'evenement Lead s'y rattache. */
+  inscription?: boolean
+}
+const {
+  href,
+  acte,
+  offre,
+  taille = 'grand',
+  class: classe = '',
+  id,
+  inscription = false,
+} = Astro.props
+---
+
+<a
+  href={href}
+  id={id}
+  class:list={['bouton', `bouton--${taille}`, classe]}
+  data-inscription={inscription ? '' : undefined}
+>
+  <span class="bouton__acte">{acte}</span>
+  {
+    offre && (
+      <>
+        <span class="bouton__tiret" aria-hidden="true"> — </span>
+        <span class="bouton__offre">{offre}</span>
+      </>
+    )
+  }
+</a>
+
+<style>
+  .bouton {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0 var(--e-2);
+    /* Cible tactile largement au-delà des 44 px exigés. */
+    min-height: 56px;
+    padding: var(--e-3) var(--e-5);
+    background: var(--rouge);
+    /* Le rouge ne porte que du papier : encre sur rouge ne mesure que 2,60:1. */
+    color: var(--papier);
+    border: none;
+    border-radius: var(--rayon);
+    text-decoration: none;
+    text-align: center;
+    transition:
+      background-color var(--t-reaction) var(--courbe),
+      translate var(--t-reaction) var(--courbe);
+  }
+
+  .bouton--normal {
+    min-height: 48px;
+    padding: var(--e-2) var(--e-4);
+  }
+
+  .bouton__acte {
+    font-family: var(--f-titre);
+    font-weight: 700;
+    font-size: clamp(1.0625rem, 1rem + 0.5vw, 1.375rem);
+    line-height: 1.1;
+    letter-spacing: 0.005em;
+  }
+
+  .bouton__offre {
+    font-family: var(--f-mono);
+    font-weight: 500;
+    font-size: var(--fs-etiquette);
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+  }
+
+  /* Le tiret cadratin ne sert que si les deux morceaux tiennent sur une ligne. */
+  .bouton__tiret {
+    display: none;
+    font-family: var(--f-mono);
+  }
+
+  @media (min-width: 40rem) {
+    .bouton__tiret {
+      display: inline;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .bouton:hover {
+      background: var(--rouge-fonce);
+    }
+  }
+
+  /* Un vrai enfoncement : le bouton descend d'un pixel, il ne grossit pas. */
+  .bouton:active {
+    translate: 0 1px;
+  }
+</style>

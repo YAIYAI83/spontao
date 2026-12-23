@@ -1,0 +1,66 @@
+---
+// Cette page-ci peut être écrite avec certitude, parce qu'elle décrit l'état
+// RÉEL du site : aucun traceur publicitaire n'est chargé, puisque les comptes
+// publicitaires ne sont pas connectés. Le choix des traceurs existe déjà.
+// Les lignes du tableau décrivent ce qui sera déposé APRÈS consentement, et elles
+// sont marquées comme telles.
+import Texte from '../layouts/Texte.astro'
+const AC = 'afournir'
+---
+
+<Texte
+  titre="Cookies"
+  description="Ce que Spontao dépose sur ton appareil, et comment refuser."
+  mention="État réel du site au jour de la compilation"
+>
+  <h2>En ce moment, aucun traceur publicitaire</h2>
+  <p>
+    À la date de compilation de cette page, ce site ne dépose
+    <strong>aucun cookie de mesure ni de publicité</strong>. Les polices de
+    caractères sont servies depuis notre propre serveur. La connexion et
+    l’espace candidat utilisent Supabase lorsque tu ouvres ces pages.
+  </p>
+
+  <h2>Reprendre un dossier interrompu</h2>
+  <p>
+    Si tu quittes le questionnaire pour te connecter, les réponses de cadrage
+    restent dans le stockage local de ton navigateur. Elles servent uniquement
+    à reprendre le dossier pendant 30 minutes. Le CV et les textes libres n’y
+    sont pas placés. Le brouillon est effacé après l’enregistrement, ou lors
+    d’un retour s’il a expiré.
+  </p>
+
+  <h2>Ce qui sera déposé, et seulement après ton accord</h2>
+  <p>
+    Quand la mesure publicitaire sera activée, un bandeau te demandera ton accord
+    avant tout dépôt. Refuser sera aussi simple qu’accepter&#160;: les deux
+    boutons auront la même taille, la même place et la même lisibilité. Sans
+    accord, rien ne se charge — c’est la règle de la CNIL et c’est aussi la
+    nôtre.
+  </p>
+  <dl>
+    <dt>Pixel Meta et API Conversions</dt>
+    <dd>
+      Mesure des inscriptions venues des publicités Meta. Durée de conservation :
+      <span class={AC}>[À CONFIRMER]</span>
+    </dd>
+    <dt>Pixel TikTok</dt>
+    <dd>
+      Mesure des inscriptions venues de TikTok. Durée de conservation :
+      <span class={AC}>[À CONFIRMER]</span>
+    </dd>
+    <dt>Paramètres de campagne (UTM)</dt>
+    <dd>
+      Recopiés dans le lien qui mène au dossier. Ils ne sont pas encore reliés
+      à une inscription ni à un achat. Aucun identifiant publicitaire n’y est
+      associé sans ton accord.
+    </dd>
+  </dl>
+
+  <h2>Revenir sur ton choix</h2>
+  <p>
+    Ton choix se modifie à tout moment depuis le pied de page, et il n’a pas
+    besoin d’être justifié. Tu peux aussi supprimer les cookies depuis les
+    réglages de ton navigateur.
+  </p>
+</Texte>

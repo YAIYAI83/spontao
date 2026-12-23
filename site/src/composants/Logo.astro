@@ -1,0 +1,36 @@
+---
+interface Props {
+  class?: string
+}
+const { class: classe = '' } = Astro.props
+---
+
+<a href="/" class:list={['logo', classe]} aria-label="Spontao, accueil">
+  <span class="logo__nom">spontao</span><span class="logo__point" aria-hidden="true">•</span>
+</a>
+
+<style>
+  .logo {
+    display: inline-flex;
+    align-items: baseline;
+    min-block-size: 44px;
+    color: var(--editorial-ink);
+    font-family: var(--f-editorial);
+    font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.75rem);
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    text-decoration: none;
+  }
+
+  .logo__point {
+    color: var(--editorial-accent);
+    transition: translate var(--t-reaction) var(--courbe);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .logo:hover .logo__point {
+      translate: 0 -0.18em;
+    }
+  }
+</style>
